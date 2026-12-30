@@ -45,7 +45,7 @@ class EngineEventsReceiver : BroadcastReceiver() {
                 val title = if (aiInsight?.priority == "URGENT") "⚠ ${vm.displayName}" else vm.displayName
                 val n = NotificationCompat.Builder(context, AfterbeepApp.CH_MESSAGES)
                     .setSmallIcon(R.drawable.ic_stat_beep)
-                    .setColor(0xFFFF8A4C.toInt())
+                    .setColor(0xFF00E5FF.toInt())
                     .setContentTitle(title)
                     .setContentText(body)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(body))

@@ -12,23 +12,31 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dev.afterbeep.AfterbeepApp
 import dev.afterbeep.R
+import dev.afterbeep.ai.AiEngine
 import dev.afterbeep.ui.DynamicIslandController
 import dev.afterbeep.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Always-on, silent notification showing whether voicemail is On or Off right now — no surprises.
- * Also drives the floating Dynamic Island pill and Android 16 Live Update chip whenever a call
- * is forwarded/received on voicemail.
+ * Silent foreground service monitoring the shell-uid engine.
+ *
+ * - Permanently removes the old "VM on" / "VM off" text status-bar chip.
+ * - While idle, shows a sleek frosted-glass zero-text Jarvis Arc Reactor orb (when overlay allowed).
+ * - During calls (ringing, screening, greeting, recording), drives the centered frosted-glass
+ *   Jarvis Dynamic Island pill + real-time caller transcription for iOS-style Call Screening.
  */
 class StatusService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var liveTranscriptJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -36,35 +44,68 @@ class StatusService : Service() {
         super.onCreate()
         val app = AfterbeepApp.instance
         startForeground(ID, build(View.from(app)), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        // This service keeps our process alive, so it's also where we keep watching for a chance to start.
         if (!app.engine.status.value.running && app.repository.settings.state.value.paired) app.engine.startWhenReady()
+
         scope.launch {
             combine(app.engine.status, app.engine.usbDebug, app.engine.busy, app.repository.settings.state) { st, _, _, settings ->
                 val caller = if (st.number.isNotBlank()) app.repository.lookupName(st.number) ?: st.number else ""
-                Triple(View.from(app, caller), st, settings.dynamicIslandEnabled to caller)
-            }.distinctUntilChanged().collect { (v, st, islandInfo) ->
-                val (islandEnabled, caller) = islandInfo
+                Triple(View.from(app, caller), st, Triple(settings.dynamicIslandEnabled, settings.jarvisGlassChipEnabled, caller))
+            }.distinctUntilChanged().collect { (v, st, info) ->
+                val (islandEnabled, glassOrbEnabled, caller) = info
                 runCatching { NotificationManagerCompat.from(this@StatusService).notify(ID, build(v)) }
-                DynamicIslandController.update(this@StatusService, islandEnabled, st.state, caller, st.stateSince)
+                DynamicIslandController.update(
+                    ctx = this@StatusService,
+                    enabled = islandEnabled,
+                    state = st.state,
+                    callerLabel = caller,
+                    stateSince = st.stateSince,
+                    standbyOrbEnabled = glassOrbEnabled,
+                    engineOnline = st.running && app.repository.settings.state.value.enabled,
+                )
+                if (st.state == "screening") startLiveTranscription(app) else stopLiveTranscription()
                 VoicemailTile.refresh(this@StatusService)
             }
         }
     }
 
+    private fun startLiveTranscription(app: AfterbeepApp) {
+        if (liveTranscriptJob?.isActive == true) return
+        liveTranscriptJob = scope.launch(Dispatchers.IO) {
+            var lastSize = 0L
+            while (isActive) {
+                val f = app.repository.screenLiveFile
+                if (f.exists() && f.length() > 4096 && f.length() != lastSize) {
+                    lastSize = f.length()
+                    val text = runCatching {
+                        AiEngine.transcribeFileQuick(this@StatusService, f, app.repository.settings.state.value)
+                    }.getOrNull().orEmpty()
+                    if (text.isNotBlank()) DynamicIslandController.updateLiveTranscript(text)
+                }
+                delay(1800L)
+            }
+        }
+    }
+
+    private fun stopLiveTranscription() {
+        liveTranscriptJob?.cancel()
+        liveTranscriptJob = null
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
-        DynamicIslandController.hide()
+        stopLiveTranscription()
+        DynamicIslandController.hideAll()
         scope.cancel()
         super.onDestroy()
     }
 
-    /** Everything the notification shows; equality drives updates. */
+    /** Everything the notification shows; zero "VM on" text anywhere. */
     private data class View(
         val on: Boolean,
+        val activeCall: Boolean,
         val title: String,
         val text: String,
-        val chip: String,
         val canStart: Boolean,
     ) {
         companion object {
@@ -74,25 +115,28 @@ class StatusService : Service() {
                 val busy = app.engine.busy.value
                 val who = caller.ifBlank { "Incoming call" }
                 return when {
-                    busy != null -> View(false, "Voicemail starting…", busy, "Starting", false)
-                    st.running && !s.enabled -> View(false, "Voicemail paused", "“Take messages” is off — calls ring normally", "Paused", false)
+                    busy != null -> View(false, false, "J.A.R.V.I.S. initializing…", busy, false)
+                    st.running && !s.enabled -> View(false, false, "J.A.R.V.I.S. paused", "Call handling is off — calls ring normally", false)
                     st.running -> when (st.state) {
-                        "ringing" -> View(true, who, "Call ringing — forwarding to voicemail soon…", "Incoming", false)
-                        "answering" -> View(true, who, "Voicemail answering call…", "Answering", false)
-                        "greeting" -> View(true, who, "Playing your greeting into the call…", "Greeting", false)
-                        "recording" -> View(true, who, "Recording voicemail message…", "Rec VM", false)
+                        "ringing" -> View(true, true, who, "Incoming call detected", false)
+                        "answering" -> View(true, true, who, "Connecting assistant…", false)
+                        "screening" -> View(true, true, who, "Screening call live — tap Dynamic Island to respond", false)
+                        "greeting" -> View(true, true, who, "Playing greeting…", false)
+                        "recording" -> View(true, true, who, "Recording message…", false)
+                        "picked_up" -> View(true, true, who, "Live call active", false)
                         else -> View(
-                            true, "Voicemail on",
-                            "Listening · answers after ${s.ringSeconds} s" +
+                            true, false,
+                            "J.A.R.V.I.S. online",
+                            if (s.callMode == "screen") "Call Screening armed · standby"
+                            else "Listening · answers after ${s.ringSeconds} s" +
                                 if (!app.engine.usbDebugOn) " · ⚠ USB debugging off" else "",
-                            "VM on",
                             false,
                         )
                     }
                     else -> View(
-                        false, "Voicemail off",
+                        false, false,
+                        "J.A.R.V.I.S. offline",
                         app.engine.diagnose()?.let { "Calls ring normally. $it" } ?: "Calls ring normally. Tap to start.",
-                        "VM off",
                         true,
                     )
                 }
@@ -107,7 +151,7 @@ class StatusService : Service() {
         )
         return NotificationCompat.Builder(this, AfterbeepApp.CH_STATUS)
             .setSmallIcon(R.drawable.ic_stat_beep)
-            .setColor(if (v.on) 0xFF43E5A0.toInt() else 0xFFFF5470.toInt())
+            .setColor(if (v.on) 0xFF00E5FF.toInt() else 0xFFFF4567.toInt())
             .setContentTitle(v.title)
             .setContentText(v.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(v.text))
@@ -117,10 +161,10 @@ class StatusService : Service() {
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            // Android 16 "Live Update": pinned to the top of the shade + a Dynamic Island-like status-bar chip.
-            .setRequestPromotedOngoing(true)
-            .setShortCriticalText(v.chip)
+            .setPriority(if (v.activeCall) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
+            // Never show the old "VM on" / "VM off" text chip in the status bar!
+            // Only promote live status during an actual active call.
+            .setRequestPromotedOngoing(v.activeCall)
             .setContentIntent(open)
             .apply {
                 if (v.canStart) addAction(
@@ -139,7 +183,6 @@ class StatusService : Service() {
     companion object {
         const val ID = 30
 
-        /** Safe to call often; only allowed while the app is in the foreground or from boot. */
         fun start(ctx: Context) {
             if (!AfterbeepApp.instance.repository.settings.state.value.statusNotification) return
             runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, StatusService::class.java)) }

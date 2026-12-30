@@ -43,9 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.afterbeep.ui.components.JarvisBackdrop
 import dev.afterbeep.ui.screens.GreetingScreen
 import dev.afterbeep.ui.screens.InboxScreen
 import dev.afterbeep.ui.screens.SettingsScreen
@@ -75,7 +77,7 @@ class MainActivity : ComponentActivity() {
         handleStart(intent)
     }
 
-    /** From the "Voicemail is paused" notification: start now, or open Wireless debugging and start when it's on. */
+    /** From the paused notification: start now, or open Wireless debugging and start when it's on. */
     private fun handleStart(intent: android.content.Intent) {
         if (!intent.getBooleanExtra(EXTRA_START, false)) return
         intent.removeExtra(EXTRA_START)
@@ -87,7 +89,7 @@ class MainActivity : ComponentActivity() {
     companion object { const val EXTRA_OPEN_ID = "open_id"; const val EXTRA_START = "start_engine" }
 }
 
-enum class Tab(val label: String) { Inbox("Inbox"), Greeting("Greeting"), Settings("Settings") }
+enum class Tab(val label: String) { Inbox("Inbox"), Greeting("Studio"), Settings("System") }
 
 @Composable
 private fun Root(vm: MainViewModel, openId: String?, consumedOpen: () -> Unit) {
@@ -100,6 +102,7 @@ private fun Root(vm: MainViewModel, openId: String?, consumedOpen: () -> Unit) {
     LaunchedEffect(openId) { if (openId != null) tab = Tab.Inbox }
 
     Box(Modifier.fillMaxSize().background(Ab.Ink)) {
+        JarvisBackdrop()
         if (!settings.onboarded) {
             SetupScreen(vm) { vm.updateSettings { it.copy(onboarded = true) } }
         } else {
@@ -123,8 +126,8 @@ private fun NavBar(current: Tab, modifier: Modifier, onSelect: (Tab) -> Unit) {
             .navigationBarsPadding()
             .padding(bottom = 14.dp)
             .clip(RoundedCornerShape(50))
-            .background(Ab.Surface2.copy(alpha = 0.96f))
-            .border(1.dp, Ab.Outline, RoundedCornerShape(50))
+            .background(Ab.GlassNav)
+            .border(1.dp, Ab.GlassBorderActive, RoundedCornerShape(50))
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -134,12 +137,12 @@ private fun NavBar(current: Tab, modifier: Modifier, onSelect: (Tab) -> Unit) {
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (sel) Ab.BeepH else androidx.compose.ui.graphics.SolidColor(Color.Transparent))
+                    .background(if (sel) Ab.BeepH else SolidColor(Color.Transparent))
                     .clickable { onSelect(t) }
                     .padding(horizontal = if (sel) 18.dp else 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(icon, t.label, tint = if (sel) Ab.Ink else Ab.Muted, modifier = Modifier.size(21.dp))
+                Icon(icon, t.label, tint = if (sel) Ab.Ink else Ab.Ice.copy(alpha = 0.72f), modifier = Modifier.size(21.dp))
                 if (sel) {
                     Spacer(Modifier.width(8.dp))
                     Text(t.label, style = MaterialTheme.typography.labelLarge, color = Ab.Ink)

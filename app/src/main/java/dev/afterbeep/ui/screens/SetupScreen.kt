@@ -83,11 +83,13 @@ fun SetupScreen(vm: MainViewModel, onFinish: () -> Unit) {
     ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(8.dp))
-            Rings(size = 170.dp) { Icon(Icons.Rounded.Voicemail, null, tint = Ab.Orange, modifier = Modifier.size(32.dp)) }
+            dev.afterbeep.ui.components.Rings(size = 186.dp) {
+                dev.afterbeep.ui.components.JarvisAvatar(size = 86.dp, showRing = false)
+            }
             Spacer(Modifier.height(10.dp))
-            Wordmark(size = 28)
+            Wordmark(size = 24)
             Spacer(Modifier.height(6.dp))
-            Text("Voicemail that lives on your phone.", style = MaterialTheme.typography.bodyLarge, color = Ab.Muted)
+            Text("Autonomous call screening & voicemail.", style = MaterialTheme.typography.bodyLarge, color = Ab.Muted)
         }
         Spacer(Modifier.height(26.dp))
 

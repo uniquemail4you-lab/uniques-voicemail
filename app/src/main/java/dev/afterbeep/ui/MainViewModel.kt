@@ -320,13 +320,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playGreeting() = player.toggle("greeting", repo.greetingFile)
 
+    fun generateScreenPrompt(text: String) {
+        val s = settings.value
+        updateSettings { it.copy(screenPromptText = text) }
+        viewModelScope.launch {
+            val mgr = GreetingManager(app) { repo.screeningFile }
+            val ok = mgr.synthesize(text, s.ttsLanguage, s.ttsRate, s.ttsPitch)
+            _toast.value = if (ok) "Call screening prompt saved" else "Couldn't generate screening voice"
+        }
+    }
+
     fun previewDynamicIsland() {
         if (!DynamicIslandController.canDrawOverlay(app)) {
             _toast.value = "Enable Display over other apps first"
             return
         }
         DynamicIslandController.preview(app)
-        _toast.value = "Showing Dynamic Island preview"
+        _toast.value = "Showing Jarvis Glass Dynamic Island"
+    }
+
+    fun previewCallScreen() {
+        if (!DynamicIslandController.canDrawOverlay(app)) {
+            _toast.value = "Enable Display over other apps first"
+            return
+        }
+        DynamicIslandController.previewCallScreen(app)
+        _toast.value = "Simulating iOS Call Screening…"
     }
 
     override fun onCleared() { player.release() }

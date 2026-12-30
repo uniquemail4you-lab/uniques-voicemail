@@ -50,6 +50,10 @@ class VoicemailRepository(private val ctx: Context) {
     val inboxDir: File = File(dataDir, "inbox").also { it.mkdirs() }
     val greetingsDir: File = File(dataDir, "greetings").also { it.mkdirs() }
     val greetingFile: File get() = File(dataDir, "greeting.wav")
+    val screeningFile: File get() = File(dataDir, "screening.wav")
+    val screenLiveFile: File get() = File(dataDir, "screen_live.wav")
+    val screenReplyFile: File get() = File(dataDir, "screen_reply.wav")
+    val screenCmdFile: File get() = File(dataDir, "screen.cmd")
     val settings = SettingsStore(ctx)
 
     private val statePrefs = ctx.getSharedPreferences("vm_state", Context.MODE_PRIVATE)
@@ -199,6 +203,27 @@ class VoicemailRepository(private val ctx: Context) {
                 "${ContactsContract.CommonDataKinds.Phone.STARRED}=1", null, null
             )?.use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }.orEmpty()
         }.getOrDefault(emptyList())
+    }
+
+    /** All saved contact phone numbers, for "screen unknown callers only". */
+    fun allContactNumbers(): List<String> {
+        if (ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        return runCatching {
+            ctx.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null, null, null
+            )?.use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }.orEmpty().distinct()
+        }.getOrDefault(emptyList())
+    }
+
+    /** Sends an instant live command ("pickup", "voicemail", "decline", "reply") to the running Engine. */
+    fun sendScreenCommand(cmd: String) {
+        runCatching {
+            val tmp = File(dataDir, "screen.cmd.tmp")
+            tmp.writeText(cmd)
+            if (!tmp.renameTo(screenCmdFile)) { tmp.copyTo(screenCmdFile, overwrite = true); tmp.delete() }
+        }
     }
 
     fun forgetWaveform(file: File) { waveCache.remove(file.path) }

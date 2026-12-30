@@ -176,6 +176,31 @@ object AiEngine {
         insight
     }
 
+    /** Quick real-time transcript for live iOS-style Call Screening (Gemini audio if configured, else on-device STT). */
+    suspend fun transcribeFileQuick(
+        ctx: Context,
+        wavFile: File,
+        settings: AppSettings,
+    ): String = withContext(Dispatchers.IO) {
+        if (settings.geminiApiKey.isNotBlank() && wavFile.length() in 4096..6_000_000L) {
+            val b64 = runCatching { Base64.getEncoder().encodeToString(wavFile.readBytes()) }.getOrNull()
+            if (b64 != null) {
+                val body = JSONObject().put(
+                    "contents", JSONArray().put(
+                        JSONObject().put(
+                            "parts", JSONArray()
+                                .put(JSONObject().put("text", "Transcribe what the caller says verbatim in plain text (no labels, no quotes). If silence, return empty string."))
+                                .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", b64)))
+                        )
+                    )
+                ).put("generationConfig", JSONObject().put("temperature", 0.0))
+                val text = postGemini(settings.geminiApiKey.trim(), settings.geminiModel, body)
+                if (!text.isNullOrBlank()) return@withContext text.trim()
+            }
+        }
+        transcribeOnDevice(ctx, wavFile, settings.ttsLanguage)
+    }
+
     /** Verifies a Gemini API key with a tiny text request. */
     suspend fun testGeminiKey(apiKey: String, model: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val key = apiKey.trim()

@@ -123,16 +123,38 @@ fun InboxScreen(vm: MainViewModel, openId: String?, consumedOpen: () -> Unit, on
     ) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Wordmark(size = 22)
+                Wordmark(size = 20)
                 Spacer(Modifier.weight(1f))
                 EngineIndicator(status, onEngineClick)
             }
         }
         item {
-            Text(
-                if (unread > 0) "$unread unheard ${if (unread == 1) "message" else "messages"}" else "You're all caught up",
-                style = MaterialTheme.typography.bodyMedium, color = Ab.Muted, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
-            )
+            val s by vm.settings.collectAsStateWithLifecycle()
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Ab.GlassCard)
+                    .border(1.dp, Ab.OutlineSoft, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (unread > 0) "$unread UNHEARD" else "ALL CLEAR",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (unread > 0) Ab.Cyan else Ab.Mint,
+                )
+                Text(
+                    if (s.callMode == "screen") "MODE · SCREEN" else "MODE · VOICEMAIL",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ab.Ice.copy(alpha = 0.85f),
+                )
+                Text(
+                    if (s.geminiApiKey.isNotBlank()) "AI · GEMINI" else "AI · LOCAL",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ab.Amber,
+                )
+            }
         }
         if (messages.isNotEmpty()) {
             item {
@@ -206,10 +228,12 @@ fun InboxScreen(vm: MainViewModel, openId: String?, consumedOpen: () -> Unit, on
 @Composable
 private fun EngineIndicator(status: EngineStatus, onClick: () -> Unit) {
     val (label, color) = when {
-        !status.running -> "Off" to Ab.Red
-        status.state == "ringing" -> "Incoming…" to Ab.Amber
-        status.state in setOf("answering", "greeting", "recording") -> "Taking a message" to Ab.Coral
-        else -> "Listening" to Ab.Mint
+        !status.running -> "OFFLINE" to Ab.Red
+        status.state == "ringing" -> "INCOMING" to Ab.Amber
+        status.state == "screening" -> "SCREENING" to Ab.Cyan
+        status.state == "picked_up" -> "LIVE CALL" to Ab.Mint
+        status.state in setOf("answering", "greeting", "recording") -> "RECORDING" to Ab.Coral
+        else -> "ONLINE" to Ab.Mint
     }
     StatusPill(label, color, pulsing = status.running, onClick = onClick)
 }
@@ -500,7 +524,9 @@ private fun Action(icon: ImageVector, label: String, tint: Color, modifier: Modi
 private fun EmptyState(tab: Int, running: Boolean, searching: Boolean) {
     val archived = tab == 3
     Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Rings(size = 190.dp) { Icon(Icons.Rounded.Voicemail, null, tint = Ab.Orange, modifier = Modifier.size(34.dp)) }
+        Rings(size = 180.dp) {
+            dev.afterbeep.ui.components.JarvisAvatar(size = 82.dp, showRing = false)
+        }
         Spacer(Modifier.height(18.dp))
         Text(
             when {

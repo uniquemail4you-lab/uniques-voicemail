@@ -95,19 +95,35 @@ fun SettingsScreen(vm: MainViewModel) {
             .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium, color = Ab.Text)
+        // ---- Jarvis profile header
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            dev.afterbeep.ui.components.JarvisAvatar(size = 54.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("J.A.R.V.I.S. // SYSTEM", style = MaterialTheme.typography.labelSmall, color = Ab.Cyan)
+                Text("System & HUD", style = MaterialTheme.typography.headlineMedium, color = Ab.Text)
+            }
+            StatusPill(
+                label = if (status.running) "ONLINE" else "OFFLINE",
+                color = if (status.running) Ab.Mint else Ab.Red,
+                pulsing = status.running,
+            )
+        }
 
         // ---- engine
         Card {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Engine", style = MaterialTheme.typography.titleLarge, color = Ab.Text)
+                    Text("Engine Core", style = MaterialTheme.typography.titleLarge, color = Ab.Text)
                     Text(
-                        if (status.running) "Answering calls · pid ${status.pid}" else "Not running — calls ring normally",
+                        if (status.running) "Active · pid ${status.pid} · ${if (s.callMode == "screen") "Screening" else "Voicemail"}"
+                        else "Offline — calls ring normally",
                         style = MaterialTheme.typography.bodySmall, color = Ab.Muted,
                     )
                 }
-                StatusPill(if (status.running) "On" else "Off", if (status.running) Ab.Mint else Ab.Red, status.running)
             }
             Spacer(Modifier.height(14.dp))
             if (busy != null) {
@@ -118,7 +134,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BeepButton(if (status.running) "Restart" else "Start engine") {
+                    BeepButton(if (status.running) "Restart" else "Boot core") {
                         val reason = vm.engine.diagnose()
                         if (reason != null && s.paired && !reason.startsWith("Connect to Wi-Fi")) {
                             vm.engine.startWhenReady()
@@ -128,7 +144,7 @@ fun SettingsScreen(vm: MainViewModel) {
                         } else vm.engine.startWhenReady()
                     }
                     if (status.running) GhostButton("Stop", color = Ab.Red) { vm.engine.stopEngine() }
-                    GhostButton("Wireless debugging") {
+                    GhostButton("Wireless ADB") {
                         ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 }
@@ -160,21 +176,71 @@ fun SettingsScreen(vm: MainViewModel) {
             )
         }
 
-        // ---- Dynamic Island
-        SectionLabel("Dynamic Island")
+        // ---- iOS-style Call Screening
+        SectionLabel("iOS-Style Call Screening")
+        Card(padding = 12.dp) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("screen" to "Live Call Screen", "voicemail" to "Classic Voicemail").forEach { (id, label) ->
+                    val sel = s.callMode == id
+                    Box(
+                        Modifier.weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (sel) Ab.Cyan.copy(alpha = 0.22f) else Ab.Surface2)
+                            .border(1.dp, if (sel) Ab.Cyan else Ab.OutlineSoft, RoundedCornerShape(14.dp))
+                            .clickable { vm.updateSettings { it.copy(callMode = id) } }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) Ab.Ice else Ab.Muted, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            ToggleRow(
+                "Screen unknown callers only",
+                "Saved contacts ring normally; unknown numbers are screened live by J.A.R.V.I.S.",
+                s.screenUnknownOnly,
+            ) { v ->
+                if (v && ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    contactsPerm.launch(Manifest.permission.READ_CONTACTS)
+                } else vm.updateSettings { it.copy(screenUnknownOnly = v) }
+            }
+            Divider()
+            SliderRow("Screening listen time", "${s.screenListenSeconds} s", s.screenListenSeconds.toFloat(), 10f..40f) { v ->
+                vm.updateSettings { it.copy(screenListenSeconds = v.toInt()) }
+            }
+            Divider()
+            ToggleRow(
+                "Auto-route to voicemail",
+                "If you don't tap Accept or Decline in time, play greeting & record a message",
+                s.screenAutoVoicemail,
+            ) { v -> vm.updateSettings { it.copy(screenAutoVoicemail = v) } }
+        }
+
+        // ---- Dynamic Island & Glass Status Orb
+        SectionLabel("Jarvis Glass Dynamic Island")
         Card(padding = 12.dp) {
             ToggleRow(
                 "Dynamic Island call pill",
-                "Shows a floating pill around the top cutout whenever a call is forwarded, greeting plays, or a message is recording. Tap to expand.",
+                "Compact frosted-glass capsule centered cleanly below the status bar for live calls & screening.",
                 s.dynamicIslandEnabled,
             ) { v -> vm.updateSettings { it.copy(dynamicIslandEnabled = v) } }
+            Divider()
+            ToggleRow(
+                "Standby glass Jarvis orb",
+                "Shows a tiny transparent Arc Reactor orb on standby (icon only, zero status text).",
+                s.jarvisGlassChipEnabled,
+            ) { v -> vm.updateSettings { it.copy(jarvisGlassChipEnabled = v) } }
             Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (!canOverlay) {
+            if (!canOverlay) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     BeepButton("Allow overlay", Modifier.weight(1f)) {
                         runCatching {
                             ctx.startActivity(
@@ -185,18 +251,20 @@ fun SettingsScreen(vm: MainViewModel) {
                             )
                         }
                     }
-                } else {
-                    BeepButton("Preview Island", Modifier.weight(1f)) { vm.previewDynamicIsland() }
+                    StatusPill(label = "Needed", color = Ab.Amber, pulsing = false)
                 }
-                StatusPill(
-                    label = if (canOverlay) "Ready" else "Permission needed",
-                    color = if (canOverlay) Ab.Mint else Ab.Amber,
-                    pulsing = false,
-                )
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BeepButton("Preview Island", Modifier.weight(1f)) { vm.previewDynamicIsland() }
+                    GhostButton("Simulate Screen", Modifier.weight(1f), color = Ab.Cyan) { vm.previewCallScreen() }
+                }
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "Android 16 phones also show a native Live Update status-bar chip automatically even without overlay permission.",
+                "Positioned cleanly below the status bar and dead-center horizontally. Tap the pill to expand Accept / Voicemail / Decline.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Ab.Faint,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
