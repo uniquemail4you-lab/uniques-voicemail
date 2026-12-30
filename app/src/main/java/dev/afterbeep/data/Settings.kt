@@ -32,8 +32,6 @@ data class AppSettings(
     val geminiApiKey: String = "",
     val geminiModel: String = "gemini-2.5-flash",
     val dynamicIslandEnabled: Boolean = true,
-    /** Transparent zero-text Jarvis glass Arc Reactor orb shown while on standby (replaces "VM on" text). */
-    val jarvisGlassChipEnabled: Boolean = true,
     /** "screen" = iOS-style Live Call Screening, "voicemail" = classic auto-voicemail. */
     val callMode: String = "screen",
     /** When true in screen mode, saved contacts ring normally and only unknown numbers are screened. */
@@ -80,7 +78,6 @@ class SettingsStore(ctx: Context) {
         geminiApiKey = prefs.getString("geminiApiKey", "") ?: "",
         geminiModel = prefs.getString("geminiModel", "gemini-2.5-flash") ?: "gemini-2.5-flash",
         dynamicIslandEnabled = prefs.getBoolean("dynamicIslandEnabled", true),
-        jarvisGlassChipEnabled = prefs.getBoolean("jarvisGlassChipEnabled", true),
         callMode = prefs.getString("callMode", "screen") ?: "screen",
         screenUnknownOnly = prefs.getBoolean("screenUnknownOnly", false),
         screenPromptText = prefs.getString("screenPromptText", AppSettings.DEFAULT_SCREEN_PROMPT) ?: AppSettings.DEFAULT_SCREEN_PROMPT,
@@ -115,7 +112,6 @@ class SettingsStore(ctx: Context) {
             .putString("geminiApiKey", s.geminiApiKey)
             .putString("geminiModel", s.geminiModel)
             .putBoolean("dynamicIslandEnabled", s.dynamicIslandEnabled)
-            .putBoolean("jarvisGlassChipEnabled", s.jarvisGlassChipEnabled)
             .putString("callMode", s.callMode)
             .putBoolean("screenUnknownOnly", s.screenUnknownOnly)
             .putString("screenPromptText", s.screenPromptText)

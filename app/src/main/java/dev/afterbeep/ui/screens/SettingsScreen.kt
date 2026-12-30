@@ -225,15 +225,9 @@ fun SettingsScreen(vm: MainViewModel) {
         Card(padding = 12.dp) {
             ToggleRow(
                 "Dynamic Island call pill",
-                "Compact frosted-glass capsule centered cleanly below the status bar for live calls & screening.",
+                "Compact frosted-glass capsule centered cleanly below the status bar during live calls & screening.",
                 s.dynamicIslandEnabled,
             ) { v -> vm.updateSettings { it.copy(dynamicIslandEnabled = v) } }
-            Divider()
-            ToggleRow(
-                "Standby glass Jarvis orb",
-                "Shows a tiny transparent Arc Reactor orb on standby (icon only, zero status text).",
-                s.jarvisGlassChipEnabled,
-            ) { v -> vm.updateSettings { it.copy(jarvisGlassChipEnabled = v) } }
             Spacer(Modifier.height(8.dp))
             if (!canOverlay) {
                 Row(

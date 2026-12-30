@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
  * Silent foreground service monitoring the shell-uid engine.
  *
  * - Permanently removes the old "VM on" / "VM off" text status-bar chip.
- * - While idle, shows a sleek frosted-glass zero-text Jarvis Arc Reactor orb (when overlay allowed).
+ * - Nothing stays permanently on screen while idle.
  * - During calls (ringing, screening, greeting, recording), drives the centered frosted-glass
  *   Jarvis Dynamic Island pill + real-time caller transcription for iOS-style Call Screening.
  */
@@ -49,9 +49,9 @@ class StatusService : Service() {
         scope.launch {
             combine(app.engine.status, app.engine.usbDebug, app.engine.busy, app.repository.settings.state) { st, _, _, settings ->
                 val caller = if (st.number.isNotBlank()) app.repository.lookupName(st.number) ?: st.number else ""
-                Triple(View.from(app, caller), st, Triple(settings.dynamicIslandEnabled, settings.jarvisGlassChipEnabled, caller))
+                Triple(View.from(app, caller), st, settings.dynamicIslandEnabled to caller)
             }.distinctUntilChanged().collect { (v, st, info) ->
-                val (islandEnabled, glassOrbEnabled, caller) = info
+                val (islandEnabled, caller) = info
                 runCatching { NotificationManagerCompat.from(this@StatusService).notify(ID, build(v)) }
                 DynamicIslandController.update(
                     ctx = this@StatusService,
@@ -59,8 +59,6 @@ class StatusService : Service() {
                     state = st.state,
                     callerLabel = caller,
                     stateSince = st.stateSince,
-                    standbyOrbEnabled = glassOrbEnabled,
-                    engineOnline = st.running && app.repository.settings.state.value.enabled,
                 )
                 if (st.state == "screening") startLiveTranscription(app) else stopLiveTranscription()
                 VoicemailTile.refresh(this@StatusService)

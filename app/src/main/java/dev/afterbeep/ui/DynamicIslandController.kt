@@ -37,12 +37,12 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Translucent Frosted-Glass J.A.R.V.I.S. Dynamic Island + Zero-Text Status Orb.
+ * Translucent Frosted-Glass J.A.R.V.I.S. Dynamic Island.
  *
- * - Fixes status bar overlap: anchored cleanly BELOW the status bar (`y = statusBarInset + 8dp`),
+ * - Only appears during active calls (ringing, answering, screening, greeting, recording) or previews.
+ *   Nothing stays permanently on screen while idle.
+ * - Positioned cleanly BELOW the status bar (`y = statusBarInset + 8dp`),
  *   purely centered (`Gravity.TOP or Gravity.CENTER_HORIZONTAL`, `x = 0`), sleek compact width.
- * - Replaces the old "VM on" solid black text chip with a tiny translucent frosted-glass
- *   Jarvis Arc Reactor orb (ZERO text!) while on standby.
  * - Supports full iOS-style Live Call Screening inside the expanded capsule:
  *   live caller transcript + Pick Up / Voicemail / Decline + Quick Speak replies.
  */
@@ -66,10 +66,6 @@ object DynamicIslandController {
     private var quickRepliesRow: LinearLayout? = null
     private var normalButtonsRow: LinearLayout? = null
 
-    // Standby Zero-Text Glass Jarvis Orb (replaces "VM on" status bar text!)
-    private var orbRoot: FrameLayout? = null
-    private var orbPulseView: View? = null
-
     private var expanded = false
     private var activeSince = 0L
     private var currentState = "idle"
@@ -92,21 +88,18 @@ object DynamicIslandController {
 
     fun canDrawOverlay(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
-    /** Syncs both the active Dynamic Island call capsule and the idle zero-text Jarvis glass orb. */
+    /** Syncs the Dynamic Island call capsule with the live engine state. Hidden completely when idle. */
     fun update(
         ctx: Context,
         enabled: Boolean,
         state: String,
         callerLabel: String,
         stateSince: Long,
-        standbyOrbEnabled: Boolean,
-        engineOnline: Boolean,
     ) {
         if (previewRunning) return
         main.post {
             val activeCall = enabled && state in setOf("ringing", "answering", "screening", "greeting", "recording")
             if (activeCall) {
-                hideOrbInternal()
                 main.removeCallbacks(dismissRunnable)
                 if (!canDrawOverlay(ctx)) return@post
                 lastShownWasCall = true
@@ -126,12 +119,6 @@ object DynamicIslandController {
                 } else {
                     hideIslandInternal()
                 }
-                // Show zero-text translucent glass Jarvis orb while on standby (instead of "VM on"!)
-                if (standbyOrbEnabled && engineOnline && canDrawOverlay(ctx)) {
-                    showStandbyOrb(ctx)
-                } else {
-                    hideOrbInternal()
-                }
             }
         }
     }
@@ -150,7 +137,6 @@ object DynamicIslandController {
     fun preview(ctx: Context) {
         if (!canDrawOverlay(ctx)) return
         main.post {
-            hideOrbInternal()
             main.removeCallbacks(dismissRunnable)
             previewRunning = true
             isScreeningUi = false
@@ -186,7 +172,6 @@ object DynamicIslandController {
     fun previewCallScreen(ctx: Context) {
         if (!canDrawOverlay(ctx)) return
         main.post {
-            hideOrbInternal()
             main.removeCallbacks(dismissRunnable)
             previewRunning = true
             isScreeningUi = true
@@ -218,100 +203,7 @@ object DynamicIslandController {
     fun hideAll() {
         previewRunning = false
         lastShownWasCall = false
-        main.post {
-            hideIslandInternal()
-            hideOrbInternal()
-        }
-    }
-
-    // ------------------------------------------------------------------ Standby Glass Jarvis Orb (NO "VM on" text!)
-
-    private fun showStandbyOrb(ctx: Context) {
-        if (orbRoot != null) return
-        val appCtx = ctx.applicationContext
-        val windowManager = appCtx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        wm = windowManager
-        val d = appCtx.resources.displayMetrics.density
-        fun dp(v: Int) = (v * d).toInt()
-
-        val wrap = FrameLayout(appCtx).apply {
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-            isClickable = true
-            setOnClickListener {
-                val open = Intent(appCtx, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                appCtx.startActivity(open)
-            }
-        }
-
-        // Translucent frosted glass micro-capsule with Arc Reactor orb + tiny glowing emerald core dot (ZERO text!)
-        val capsule = LinearLayout(appCtx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(3), dp(6), dp(3))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#880D2B40"), Color.parseColor("#66041320")),
-            ).apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), Color.parseColor("#7000E5FF"))
-            }
-            elevation = dp(8).toFloat()
-        }
-
-        val img = ImageView(appCtx).apply {
-            setImageResource(R.drawable.jarvis_avatar)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            clipToOutline = true
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
-        }
-        val dot = View(appCtx).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#00F5A0"))
-            }
-        }
-        orbPulseView = dot
-        capsule.addView(img, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(4) })
-        capsule.addView(dot, LinearLayout.LayoutParams(dp(5), dp(5)))
-
-        wrap.addView(capsule, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
-
-        // Sits gracefully at the top-center-right edge without covering the clock or "VM on" slot
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            x = 0
-            y = statusBarInset(appCtx) + dp(4)
-        }
-
-        runCatching {
-            windowManager.addView(wrap, params)
-            orbRoot = wrap
-            dot.animate().alpha(0.35f).setDuration(1100L).withEndAction(object : Runnable {
-                override fun run() {
-                    if (orbRoot == null) return
-                    val next = if (dot.alpha < 0.6f) 1f else 0.35f
-                    dot.animate().alpha(next).setDuration(1100L).withEndAction(this).start()
-                }
-            }).start()
-        }
-    }
-
-    private fun hideOrbInternal() {
-        val v = orbRoot ?: return
-        orbRoot = null
-        orbPulseView = null
-        runCatching { wm?.removeView(v) }
+        main.post { hideIslandInternal() }
     }
 
     // ------------------------------------------------------------------ Active Dynamic Island (Centered, Compact, Glass!)
