@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
+import dev.afterbeep.ai.AiInsight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,15 @@ import java.io.File
 import java.io.RandomAccessFile
 import kotlin.math.sqrt
 
+data class GreetingPreset(
+    val id: String,
+    val label: String,
+    val source: String, // "Recorded", "Uploaded", "AI Voice"
+    val durationMs: Long,
+    val createdAt: Long,
+    val file: File,
+)
+
 data class Voicemail(
     val id: String,
     val number: String,
@@ -24,18 +34,21 @@ data class Voicemail(
     val file: File,
     val unread: Boolean,
     val archived: Boolean,
+    val ai: AiInsight? = null,
 ) {
     val displayName: String get() = name ?: number.ifBlank { "Unknown caller" }
 }
 
 /**
  * Messages are written by the engine (shell uid) into the app's external files dir:
- *   inbox/<id>.wav + inbox/<id>.json
+ *   inbox/<id>.wav + inbox/<id>.json (+ optional inbox/<id>.ai.json cached by AiEngine)
+ * Saved greetings live in greetings/<id>.wav + greetings/<id>.json.
  * Read/archived state is app-owned (SharedPreferences).
  */
 class VoicemailRepository(private val ctx: Context) {
     val dataDir: File = ctx.getExternalFilesDir(null)!!.also { it.mkdirs() }
     val inboxDir: File = File(dataDir, "inbox").also { it.mkdirs() }
+    val greetingsDir: File = File(dataDir, "greetings").also { it.mkdirs() }
     val greetingFile: File get() = File(dataDir, "greeting.wav")
     val settings = SettingsStore(ctx)
 
@@ -47,7 +60,7 @@ class VoicemailRepository(private val ctx: Context) {
     val messages: StateFlow<List<Voicemail>> = _messages.asStateFlow()
 
     suspend fun refresh() = withContext(Dispatchers.IO) {
-        val list = inboxDir.listFiles { f -> f.name.endsWith(".json") && !f.name.endsWith(".tmp") }.orEmpty()
+        val list = inboxDir.listFiles { f -> f.name.endsWith(".json") && !f.name.endsWith(".ai.json") && !f.name.endsWith(".tmp") }.orEmpty()
             .mapNotNull { runCatching { parse(it) }.getOrNull() }
             .filter { it.file.exists() }
             .sortedByDescending { it.receivedAt }
@@ -67,7 +80,81 @@ class VoicemailRepository(private val ctx: Context) {
             file = File(inboxDir, o.optString("file", "$id.wav")),
             unread = !statePrefs.getBoolean("read:$id", false),
             archived = statePrefs.getBoolean("archived:$id", false),
+            ai = loadInsight(id),
         )
+    }
+
+    fun loadInsight(id: String): AiInsight? = runCatching {
+        val f = File(inboxDir, "$id.ai.json")
+        if (!f.exists()) null else AiInsight.fromJson(JSONObject(f.readText()))
+    }.getOrNull()
+
+    fun saveInsight(id: String, insight: AiInsight) {
+        runCatching {
+            val f = File(inboxDir, "$id.ai.json")
+            val tmp = File(inboxDir, "$id.ai.json.tmp")
+            tmp.writeText(insight.toJson().toString(2))
+            if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
+        }
+        patch(id) { it.copy(ai = insight) }
+    }
+
+    // ---- saved greeting library
+    suspend fun listGreetings(): List<GreetingPreset> = withContext(Dispatchers.IO) {
+        greetingsDir.listFiles { f -> f.name.endsWith(".json") && !f.name.endsWith(".tmp") }.orEmpty()
+            .mapNotNull { jf ->
+                runCatching {
+                    val o = JSONObject(jf.readText())
+                    val id = o.getString("id")
+                    val wav = File(greetingsDir, "$id.wav")
+                    if (!wav.exists()) return@runCatching null
+                    GreetingPreset(
+                        id = id,
+                        label = o.optString("label", "Greeting"),
+                        source = o.optString("source", "Saved"),
+                        durationMs = o.optLong("durationMs", 0L),
+                        createdAt = o.optLong("createdAt", wav.lastModified()),
+                        file = wav,
+                    )
+                }.getOrNull()
+            }
+            .sortedByDescending { it.createdAt }
+    }
+
+    suspend fun saveCurrentGreetingToLibrary(label: String, source: String, durationMs: Long): GreetingPreset? = withContext(Dispatchers.IO) {
+        if (!greetingFile.exists()) return@withContext null
+        val id = "g_${System.currentTimeMillis()}"
+        val destWav = File(greetingsDir, "$id.wav")
+        val destJson = File(greetingsDir, "$id.json")
+        greetingFile.copyTo(destWav, overwrite = true)
+        val cleanLabel = label.trim().ifBlank { "$source greeting" }
+        val meta = JSONObject()
+            .put("id", id)
+            .put("label", cleanLabel)
+            .put("source", source)
+            .put("durationMs", durationMs)
+            .put("createdAt", System.currentTimeMillis())
+        destJson.writeText(meta.toString(2))
+        GreetingPreset(id, cleanLabel, source, durationMs, System.currentTimeMillis(), destWav)
+    }
+
+    suspend fun activateGreeting(preset: GreetingPreset): Boolean = withContext(Dispatchers.IO) {
+        if (!preset.file.exists()) return@withContext false
+        val tmp = File(dataDir, "greeting.switch.tmp")
+        preset.file.copyTo(tmp, overwrite = true)
+        val ok = tmp.renameTo(greetingFile) || runCatching { tmp.copyTo(greetingFile, overwrite = true); tmp.delete(); true }.getOrDefault(false)
+        if (ok) forgetWaveform(greetingFile)
+        ok
+    }
+
+    suspend fun deleteGreeting(preset: GreetingPreset) = withContext(Dispatchers.IO) {
+        preset.file.delete()
+        File(greetingsDir, "${preset.id}.json").delete()
+    }
+
+    fun deleteActiveGreeting() {
+        greetingFile.delete()
+        forgetWaveform(greetingFile)
     }
 
     fun markRead(id: String) { statePrefs.edit().putBoolean("read:$id", true).apply(); patch(id) { it.copy(unread = false) } }
@@ -79,6 +166,7 @@ class VoicemailRepository(private val ctx: Context) {
     fun delete(id: String) {
         File(inboxDir, "$id.wav").delete()
         File(inboxDir, "$id.json").delete()
+        File(inboxDir, "$id.ai.json").delete()
         statePrefs.edit().remove("read:$id").remove("archived:$id").apply()
         _messages.value = _messages.value.filterNot { it.id == id }
     }

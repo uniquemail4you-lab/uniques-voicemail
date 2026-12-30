@@ -20,15 +20,27 @@ data class AppSettings(
     /** Engine rejects every "Allow debugging?" prompt; new computers only via Wireless-debugging pairing code. */
     val lockDebugging: Boolean = true,
     val greetingText: String = DEFAULT_GREETING,
+    val ownerName: String = "Unique",
+    val greetingSource: String = "",
+    val greetingLabel: String = "",
+    val activeGreetingId: String = "",
+    val ttsLanguage: String = "auto",
+    val ttsRate: Float = 0.95f,
+    val ttsPitch: Float = 1.0f,
+    val autoNormalizeGreeting: Boolean = true,
+    val aiAutoAnalyze: Boolean = true,
+    val geminiApiKey: String = "",
+    val geminiModel: String = "gemini-2.5-flash",
+    val dynamicIslandEnabled: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_GREETING =
-            "Hi, you've reached me. I can't take your call right now, but leave a message after the beep and I'll get back to you."
+            "Hi, you've reached Unique. I can't take your call right now, so please leave a message after the beep and I'll get back to you soon."
     }
 }
 
 class SettingsStore(ctx: Context) {
-    private val prefs = ctx.getSharedPreferences("afterbeep", Context.MODE_PRIVATE)
+    private val prefs = ctx.getSharedPreferences("unique_voicemail", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AppSettings> = _state.asStateFlow()
 
@@ -45,6 +57,18 @@ class SettingsStore(ctx: Context) {
         statusNotification = prefs.getBoolean("statusNotification", true),
         lockDebugging = prefs.getBoolean("lockDebugging", true),
         greetingText = prefs.getString("greetingText", AppSettings.DEFAULT_GREETING) ?: AppSettings.DEFAULT_GREETING,
+        ownerName = prefs.getString("ownerName", "Unique") ?: "Unique",
+        greetingSource = prefs.getString("greetingSource", "") ?: "",
+        greetingLabel = prefs.getString("greetingLabel", "") ?: "",
+        activeGreetingId = prefs.getString("activeGreetingId", "") ?: "",
+        ttsLanguage = prefs.getString("ttsLanguage", "auto") ?: "auto",
+        ttsRate = prefs.getFloat("ttsRate", 0.95f),
+        ttsPitch = prefs.getFloat("ttsPitch", 1.0f),
+        autoNormalizeGreeting = prefs.getBoolean("autoNormalizeGreeting", true),
+        aiAutoAnalyze = prefs.getBoolean("aiAutoAnalyze", true),
+        geminiApiKey = prefs.getString("geminiApiKey", "") ?: "",
+        geminiModel = prefs.getString("geminiModel", "gemini-2.5-flash") ?: "gemini-2.5-flash",
+        dynamicIslandEnabled = prefs.getBoolean("dynamicIslandEnabled", true),
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -62,6 +86,18 @@ class SettingsStore(ctx: Context) {
             .putBoolean("statusNotification", s.statusNotification)
             .putBoolean("lockDebugging", s.lockDebugging)
             .putString("greetingText", s.greetingText)
+            .putString("ownerName", s.ownerName)
+            .putString("greetingSource", s.greetingSource)
+            .putString("greetingLabel", s.greetingLabel)
+            .putString("activeGreetingId", s.activeGreetingId)
+            .putString("ttsLanguage", s.ttsLanguage)
+            .putFloat("ttsRate", s.ttsRate)
+            .putFloat("ttsPitch", s.ttsPitch)
+            .putBoolean("autoNormalizeGreeting", s.autoNormalizeGreeting)
+            .putBoolean("aiAutoAnalyze", s.aiAutoAnalyze)
+            .putString("geminiApiKey", s.geminiApiKey)
+            .putString("geminiModel", s.geminiModel)
+            .putBoolean("dynamicIslandEnabled", s.dynamicIslandEnabled)
             .apply()
         _state.value = s
     }

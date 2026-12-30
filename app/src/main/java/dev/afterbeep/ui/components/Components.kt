@@ -57,19 +57,19 @@ import androidx.compose.ui.unit.sp
 import dev.afterbeep.ui.theme.Ab
 import kotlin.math.abs
 
-/** "afterbeep" wordmark with a gradient beep dot. */
+/** "Unique's Voicemail" wordmark with a gradient beep dot. */
 @Composable
-fun Wordmark(modifier: Modifier = Modifier, size: Int = 30) {
+fun Wordmark(modifier: Modifier = Modifier, size: Int = 26) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = Ab.Text)) { append("after") }
-                withStyle(SpanStyle(color = Ab.Muted)) { append("beep") }
+                withStyle(SpanStyle(color = Ab.Text)) { append("Unique's ") }
+                withStyle(SpanStyle(color = Ab.Muted)) { append("Voicemail") }
             },
-            fontSize = size.sp, fontWeight = FontWeight.Black, letterSpacing = (-size * 0.045).sp,
+            fontSize = size.sp, fontWeight = FontWeight.Black, letterSpacing = (-size * 0.04).sp,
         )
-        Spacer(Modifier.width((size * 0.12).dp))
-        Box(Modifier.padding(top = (size * 0.34).dp).size((size * 0.3).dp).clip(CircleShape).background(Ab.Beep))
+        Spacer(Modifier.width((size * 0.14).dp))
+        Box(Modifier.padding(top = (size * 0.30).dp).size((size * 0.28).dp).clip(CircleShape).background(Ab.Beep))
     }
 }
 

@@ -2,20 +2,30 @@
   <img src="docs/assets/logo.svg" width="112" alt="Afterbeep logo"/>
 </p>
 
-<h1 align="center">Afterbeep</h1>
+<h1 align="center">Unique's Voicemail</h1>
 
 <p align="center">
-  <b>Voicemail that lives on your phone — the iPhone feature Android never got.</b><br/>
-  When you don't pick up, your Android phone answers, plays <i>your</i> greeting into the call,
-  records the caller and keeps the message in a beautiful inbox — no carrier voicemail, no cloud, no root.
+  <b>Smart on-device voicemail that lives on your Android phone.</b><br/>
+  When you don't pick up, your phone answers, shows a <i>Dynamic Island</i>-style live pill,
+  plays <i>your</i> recorded / uploaded / AI greeting, transcribes & summarizes callers, and keeps everything in a sleek inbox — no carrier voicemail, no root.
 </p>
 
 <p align="center">
-  <a href="https://github.com/agarwalvivek29/afterbeep/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/agarwalvivek29/afterbeep?color=FF8A4C"></a>
   <img alt="Android 13+" src="https://img.shields.io/badge/Android-13%2B-43E5A0">
   <img alt="No root" src="https://img.shields.io/badge/root-not%20needed-0B0C10">
+  <img alt="Dynamic Island" src="https://img.shields.io/badge/UI-Dynamic%20Island-FF8A4C">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-FFB547"></a>
 </p>
+
+---
+
+## What's New in Unique's Voicemail
+
+- 🏝️ **Dynamic Island Call Pill:** When a call is forwarded, ringing, playing your greeting, or recording a message, a floating Dynamic Island capsule appears around the top cutout with live animated waveform bars, caller name, timer, and tap-to-expand quick actions (plus native Android 16 Live Update chip support!). Includes a **Preview Island** button in Settings.
+- 📤 **Upload Greeting Audio:** Import any MP3, M4A, AAC, WAV, OGG, or FLAC audio file — automatically converted on-device to crisp 48 kHz mono PCM call audio (up to 60 s) with loudness normalization.
+- 🎙️ **Upgraded Voice Recorder + Library:** Live reactive equalizer bars while recording, noise suppression, studio loudness boost, **Save to Greeting Library** (switch between *Default*, *In a Meeting*, *Travel*, etc. with one tap), Share, and Clear.
+- ✨ **AI Script Writer & Voice Studio:** One-tap tone chips (*Professional*, *Friendly*, *Hinglish*, *In a Meeting*, *Fun*, *Away / Travel*), custom context notes, language/accent picker (*Auto*, *English (IN)*, *English (US)*, *Hindi*), and speed/pitch sliders.
+- 🧠 **AI Voicemail Transcription & Smart Inbox:** Transcribes voicemails **offline on-device** (Android 13+ `SpeechRecognizer` + voice-activity silence detection) OR upgrades to **Gemini AI** (optional BYOK key in Settings for multilingual Hindi/Hinglish/English audio transcription, 1-line summary, urgency/spam classification, action items, and 1-tap Smart Reply via SMS). Includes Inbox search and an **Urgent** filter tab.
 
 ---
 
@@ -29,15 +39,15 @@ India, offer nothing at all. The alternatives aren't great either: cloud answeri
 voices to someone else's servers, and Google's call screening is limited to Pixel phones in a few countries.
 
 There's a reason no Android app has filled the gap: Android doesn't let an ordinary app answer a call *and* talk
-into it. Afterbeep finds a way around that — without root — and brings iPhone-style, on-device voicemail to
-Android. Everything happens on the phone:
+into it. Unique's Voicemail (based on [Afterbeep](https://github.com/agarwalvivek29/afterbeep)) works around that — without root — and brings iPhone-style, on-device voicemail to
+Android. Everything happens on the phone by default:
 
 - 📞 **Answers calls you miss** after a delay you choose.
-- 🗣️ **Plays your greeting into the call** — recorded in your voice or generated with text-to-speech — then a beep.
+- 🗣️ **Plays your greeting into the call** — recorded in your voice, uploaded audio, or generated with AI text-to-speech — then a beep.
 - 🎙️ **Records the caller** and drops the message into an inbox with a waveform player, 1×/1.5×/2× speed, call back, archive.
 - 🤫 **Private both ways:** the caller never hears your microphone or surroundings, and nobody near your phone hears the caller.
 - 🔔 **Never surprises you:** an always-on status notification and a Quick Settings tile show whether voicemail is **On** or **Off** right now.
-- 🔒 **Locked down:** only devices you've explicitly trusted can use the debugging connection Afterbeep relies on.
+- 🔒 **Locked down:** only devices you've explicitly trusted can use the debugging connection Unique's Voicemail relies on.
 
 ## Demo
 
@@ -93,9 +103,9 @@ So Afterbeep is two pieces:
 
 ## Install
 
-1. Download the latest **`Afterbeep-x.y.z.apk`** from [Releases](https://github.com/agarwalvivek29/afterbeep/releases/latest) and open it (allow installs from your browser/files app).
+1. Download the latest **`UniquesVoicemail-v1.1.0.apk`** from [Releases](https://github.com/uniquemail4you-lab/uniques-voicemail/releases/latest) and open it (allow installs from your browser/files app).
 2. Turn on **Developer options**: *Settings → About device → Version →* tap **Build number** 7 times.
-3. Open Afterbeep and follow the four setup steps:
+3. Open Unique's Voicemail and follow the four setup steps:
 
 | Step | What you do | Why |
 |---|---|---|

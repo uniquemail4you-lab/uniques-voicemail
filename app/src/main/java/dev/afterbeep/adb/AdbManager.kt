@@ -36,7 +36,7 @@ class AdbManager private constructor(ctx: Context) : AbsAdbConnectionManager() {
         } else {
             val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048, SecureRandom()) }.generateKeyPair()
             privateKey = pair.private
-            val name = X500Name("CN=Afterbeep")
+            val name = X500Name("CN=Unique's Voicemail")
             val now = System.currentTimeMillis()
             val holder = JcaX509v3CertificateBuilder(
                 name, BigInteger.valueOf(now), Date(now - 86_400_000L), Date(now + 30L * 365 * 86_400_000L), name, pair.public
@@ -50,7 +50,7 @@ class AdbManager private constructor(ctx: Context) : AbsAdbConnectionManager() {
 
     override fun getPrivateKey(): PrivateKey = privateKey
     override fun getCertificate(): Certificate = certificate
-    override fun getDeviceName(): String = "Afterbeep"
+    override fun getDeviceName(): String = "Unique's Voicemail"
 
     companion object {
         @Volatile private var instance: AdbManager? = null

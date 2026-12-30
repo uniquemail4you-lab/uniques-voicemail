@@ -2,10 +2,15 @@ package dev.afterbeep.ui.screens
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,26 +22,38 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.afterbeep.BuildConfig
+import dev.afterbeep.ui.DynamicIslandController
 import dev.afterbeep.ui.MainViewModel
 import dev.afterbeep.ui.components.BeepButton
 import dev.afterbeep.ui.components.Card
@@ -51,7 +68,24 @@ fun SettingsScreen(vm: MainViewModel) {
     val status by vm.engineStatus.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val error by vm.lastError.collectAsStateWithLifecycle()
+    val geminiTestStatus by vm.geminiTestStatus.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var canOverlay by remember { mutableStateOf(DynamicIslandController.canDrawOverlay(ctx)) }
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canOverlay = DynamicIslandController.canDrawOverlay(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    var ownerNameDraft by remember(s.ownerName) { mutableStateOf(s.ownerName) }
+    var apiKeyDraft by remember(s.geminiApiKey) { mutableStateOf(s.geminiApiKey) }
+
     val contactsPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) vm.updateSettings { it.copy(starredRingThrough = true) }
     }
@@ -107,7 +141,7 @@ fun SettingsScreen(vm: MainViewModel) {
             if (s.paired && !usb) {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "USB debugging is off — Afterbeep will stop as soon as you leave Wi-Fi. Turn it on in Developer options (no cable needed).",
+                    "USB debugging is off — Unique's Voicemail will stop as soon as you leave Wi-Fi. Turn it on in Developer options (no cable needed).",
                     style = MaterialTheme.typography.bodySmall, color = Ab.Amber,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -124,6 +158,123 @@ fun SettingsScreen(vm: MainViewModel) {
                 "Starting needs Wi-Fi and Wireless debugging for a moment. With USB debugging on, it then keeps running off Wi-Fi until the next reboot.",
                 style = MaterialTheme.typography.bodySmall, color = Ab.Faint,
             )
+        }
+
+        // ---- Dynamic Island
+        SectionLabel("Dynamic Island")
+        Card(padding = 12.dp) {
+            ToggleRow(
+                "Dynamic Island call pill",
+                "Shows a floating pill around the top cutout whenever a call is forwarded, greeting plays, or a message is recording. Tap to expand.",
+                s.dynamicIslandEnabled,
+            ) { v -> vm.updateSettings { it.copy(dynamicIslandEnabled = v) } }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!canOverlay) {
+                    BeepButton("Allow overlay", Modifier.weight(1f)) {
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${ctx.packageName}"),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                } else {
+                    BeepButton("Preview Island", Modifier.weight(1f)) { vm.previewDynamicIsland() }
+                }
+                StatusPill(
+                    label = if (canOverlay) "Ready" else "Permission needed",
+                    color = if (canOverlay) Ab.Mint else Ab.Amber,
+                    pulsing = false,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Android 16 phones also show a native Live Update status-bar chip automatically even without overlay permission.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Ab.Faint,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+
+        // ---- AI features
+        SectionLabel("AI & Greeting Voice")
+        Card(padding = 12.dp) {
+            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("AI mode", style = MaterialTheme.typography.titleMedium, color = Ab.Text, modifier = Modifier.weight(1f))
+                    StatusPill(
+                        label = if (s.geminiApiKey.isNotBlank()) "Gemini AI" else "On-Device",
+                        color = if (s.geminiApiKey.isNotBlank()) Ab.Mint else Ab.Amber,
+                        pulsing = false,
+                    )
+                }
+                OutlinedTextField(
+                    value = ownerNameDraft,
+                    onValueChange = {
+                        ownerNameDraft = it
+                        vm.updateSettings { st -> st.copy(ownerName = it) }
+                    },
+                    label = { Text("Your name (for AI greetings)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = settingsFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = apiKeyDraft,
+                    onValueChange = {
+                        apiKeyDraft = it
+                        vm.clearGeminiTestStatus()
+                        vm.updateSettings { st -> st.copy(geminiApiKey = it.trim()) }
+                    },
+                    label = { Text("Optional Gemini API key (Hindi/Hinglish/English AI)") },
+                    placeholder = { Text("AIza… (stored locally only)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = settingsFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("gemini-2.5-flash" to "2.5 Flash", "gemini-2.5-flash-lite" to "2.5 Lite").forEach { (id, label) ->
+                        val sel = s.geminiModel == id
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50))
+                                .background(if (sel) Ab.Surface3 else Color.Transparent)
+                                .border(1.dp, if (sel) Ab.Orange else Ab.Outline, RoundedCornerShape(50))
+                                .clickable { vm.updateSettings { it.copy(geminiModel = id) } }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, color = if (sel) Ab.Orange else Ab.Muted)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    GhostButton("Test key") { vm.testGeminiKey(apiKeyDraft, s.geminiModel) }
+                }
+                geminiTestStatus?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = if (msg.startsWith("✓")) Ab.Mint else Ab.Amber)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Divider()
+            ToggleRow(
+                "Auto-analyze new voicemails",
+                "Automatically transcribes, summarizes, and flags urgent/spam messages when a new voicemail arrives",
+                s.aiAutoAnalyze,
+            ) { v -> vm.updateSettings { it.copy(aiAutoAnalyze = v) } }
+            Divider()
+            ToggleRow(
+                "Auto-boost greeting loudness",
+                "Normalizes recorded & uploaded greetings so callers hear you clearly over the phone line",
+                s.autoNormalizeGreeting,
+            ) { v -> vm.updateSettings { it.copy(autoNormalizeGreeting = v) } }
         }
 
         // ---- answering
@@ -225,7 +376,7 @@ fun SettingsScreen(vm: MainViewModel) {
 
         Spacer(Modifier.height(4.dp))
         Text(
-            "Afterbeep ${BuildConfig.VERSION_NAME} · everything stays on this phone",
+            "Unique's Voicemail ${BuildConfig.VERSION_NAME} · on-device first, private by design",
             style = MaterialTheme.typography.bodySmall, color = Ab.Faint, modifier = Modifier.padding(start = 6.dp),
         )
     }
@@ -233,6 +384,15 @@ fun SettingsScreen(vm: MainViewModel) {
 
 @Composable
 private fun Divider() = HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = Ab.Outline.copy(alpha = 0.6f))
+
+@Composable
+private fun settingsFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Ab.Orange,
+    unfocusedBorderColor = Ab.Outline,
+    focusedContainerColor = Ab.Surface2,
+    unfocusedContainerColor = Ab.Surface2,
+    cursorColor = Ab.Orange,
+)
 
 @Composable
 private fun ToggleRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {

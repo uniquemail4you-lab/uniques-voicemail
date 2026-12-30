@@ -85,7 +85,7 @@ fun SetupScreen(vm: MainViewModel, onFinish: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Rings(size = 170.dp) { Icon(Icons.Rounded.Voicemail, null, tint = Ab.Orange, modifier = Modifier.size(32.dp)) }
             Spacer(Modifier.height(10.dp))
-            Wordmark(size = 38)
+            Wordmark(size = 28)
             Spacer(Modifier.height(6.dp))
             Text("Voicemail that lives on your phone.", style = MaterialTheme.typography.bodyLarge, color = Ab.Muted)
         }
@@ -98,7 +98,7 @@ fun SetupScreen(vm: MainViewModel, onFinish: () -> Unit) {
         }
         Step(
             2, "Pair with Wireless debugging",
-            "Afterbeep starts its call engine the same way a computer would — but from the phone itself. One-time.",
+            "Unique's Voicemail starts its call engine the same way a computer would — but from the phone itself. One-time.",
             done = step > 1, active = step == 1,
         ) {
             when (val p = pairing) {
@@ -108,7 +108,7 @@ fun SetupScreen(vm: MainViewModel, onFinish: () -> Unit) {
                     }
                     Instructions(
                         "Tap Start, then in Developer options → Wireless debugging, turn it on and choose " +
-                            "“Pair device with pairing code”. Type the code into the Afterbeep notification."
+                            "“Pair device with pairing code”. Type the code into the Unique's Voicemail notification."
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -132,7 +132,7 @@ fun SetupScreen(vm: MainViewModel, onFinish: () -> Unit) {
         }
         Step(
             3, "Keep it running off Wi-Fi",
-            "Turn on USB debugging too. Without it, Afterbeep stops the moment you leave Wi-Fi. No cable needed — it only matters if you plug into a computer, and even then it asks first.",
+            "Turn on USB debugging too. Without it, Unique's Voicemail stops the moment you leave Wi-Fi. No cable needed — it only matters if you plug into a computer, and even then it asks first.",
             done = step > 2, active = step == 2,
         ) {
             Instructions("Developer options → USB debugging → On. Then come back here.")

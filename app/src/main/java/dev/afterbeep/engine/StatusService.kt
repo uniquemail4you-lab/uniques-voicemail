@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dev.afterbeep.AfterbeepApp
 import dev.afterbeep.R
+import dev.afterbeep.ui.DynamicIslandController
 import dev.afterbeep.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,8 +24,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Always-on, silent notification showing whether voicemail is On or Off right now — no surprises.
- * Runs as a small foreground service that mirrors the engine's heartbeat (the engine itself runs as shell
- * and can't own a notification; and if it dies, something else has to say "Off").
+ * Also drives the floating Dynamic Island pill and Android 16 Live Update chip whenever a call
+ * is forwarded/received on voicemail.
  */
 class StatusService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -38,10 +39,13 @@ class StatusService : Service() {
         // This service keeps our process alive, so it's also where we keep watching for a chance to start.
         if (!app.engine.status.value.running && app.repository.settings.state.value.paired) app.engine.startWhenReady()
         scope.launch {
-            combine(app.engine.status, app.engine.usbDebug, app.engine.busy, app.repository.settings.state) { _, _, _, _ ->
-                View.from(app)
-            }.distinctUntilChanged().collect { v ->
+            combine(app.engine.status, app.engine.usbDebug, app.engine.busy, app.repository.settings.state) { st, _, _, settings ->
+                val caller = if (st.number.isNotBlank()) app.repository.lookupName(st.number) ?: st.number else ""
+                Triple(View.from(app, caller), st, settings.dynamicIslandEnabled to caller)
+            }.distinctUntilChanged().collect { (v, st, islandInfo) ->
+                val (islandEnabled, caller) = islandInfo
                 runCatching { NotificationManagerCompat.from(this@StatusService).notify(ID, build(v)) }
+                DynamicIslandController.update(this@StatusService, islandEnabled, st.state, caller, st.stateSince)
                 VoicemailTile.refresh(this@StatusService)
             }
         }
@@ -49,31 +53,46 @@ class StatusService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onDestroy() {
+        DynamicIslandController.hide()
+        scope.cancel()
+        super.onDestroy()
+    }
 
     /** Everything the notification shows; equality drives updates. */
-    private data class View(val on: Boolean, val title: String, val text: String, val canStart: Boolean) {
+    private data class View(
+        val on: Boolean,
+        val title: String,
+        val text: String,
+        val chip: String,
+        val canStart: Boolean,
+    ) {
         companion object {
-            fun from(app: AfterbeepApp): View {
+            fun from(app: AfterbeepApp, caller: String = ""): View {
                 val st = app.engine.status.value
                 val s = app.repository.settings.state.value
                 val busy = app.engine.busy.value
+                val who = caller.ifBlank { "Incoming call" }
                 return when {
-                    busy != null -> View(false, "Voicemail starting…", busy, false)
-                    st.running && !s.enabled -> View(false, "Voicemail paused", "“Take messages” is off — calls ring normally", false)
-                    st.running -> View(
-                        true, "Voicemail on",
-                        when (st.state) {
-                            "ringing" -> "Incoming call — answering if you don't pick up"
-                            "answering", "greeting", "recording" -> "Taking a message…"
-                            else -> "Listening · answers after ${s.ringSeconds} s" +
-                                if (!app.engine.usbDebugOn) " · ⚠ USB debugging off" else ""
-                        },
-                        false,
-                    )
+                    busy != null -> View(false, "Voicemail starting…", busy, "Starting", false)
+                    st.running && !s.enabled -> View(false, "Voicemail paused", "“Take messages” is off — calls ring normally", "Paused", false)
+                    st.running -> when (st.state) {
+                        "ringing" -> View(true, who, "Call ringing — forwarding to voicemail soon…", "Incoming", false)
+                        "answering" -> View(true, who, "Voicemail answering call…", "Answering", false)
+                        "greeting" -> View(true, who, "Playing your greeting into the call…", "Greeting", false)
+                        "recording" -> View(true, who, "Recording voicemail message…", "Rec VM", false)
+                        else -> View(
+                            true, "Voicemail on",
+                            "Listening · answers after ${s.ringSeconds} s" +
+                                if (!app.engine.usbDebugOn) " · ⚠ USB debugging off" else "",
+                            "VM on",
+                            false,
+                        )
+                    }
                     else -> View(
                         false, "Voicemail off",
                         app.engine.diagnose()?.let { "Calls ring normally. $it" } ?: "Calls ring normally. Tap to start.",
+                        "VM off",
                         true,
                     )
                 }
@@ -99,9 +118,9 @@ class StatusService : Service() {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            // Android 16 "Live Update": pinned to the top of the shade + a status-bar chip ("On"/"Off").
+            // Android 16 "Live Update": pinned to the top of the shade + a Dynamic Island-like status-bar chip.
             .setRequestPromotedOngoing(true)
-            .setShortCriticalText(if (v.on) "VM on" else "VM off")
+            .setShortCriticalText(v.chip)
             .setContentIntent(open)
             .apply {
                 if (v.canStart) addAction(

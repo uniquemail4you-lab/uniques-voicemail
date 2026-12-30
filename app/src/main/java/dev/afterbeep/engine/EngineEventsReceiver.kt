@@ -7,16 +7,21 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import dev.afterbeep.AfterbeepApp
+import dev.afterbeep.BuildConfig
 import dev.afterbeep.R
+import dev.afterbeep.ai.AiEngine
 import dev.afterbeep.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/** Engine -> app: a new message was saved. Refresh the inbox and notify. */
+/** Engine -> app: a new message was saved. Refresh the inbox, run optional AI analysis, and notify. */
 class EngineEventsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == "dev.afterbeep.ADB_BLOCKED") { notifyBlocked(context, intent.getStringExtra("fp") ?: "?"); return }
+        if (intent.action == "${BuildConfig.APPLICATION_ID}.ADB_BLOCKED" || intent.action == "dev.afterbeep.ADB_BLOCKED") {
+            notifyBlocked(context, intent.getStringExtra("fp") ?: "?")
+            return
+        }
         val id = intent.getStringExtra("id") ?: return
         val pending = goAsync()
         val app = AfterbeepApp.instance
@@ -25,17 +30,25 @@ class EngineEventsReceiver : BroadcastReceiver() {
                 app.repository.refresh()
                 val vm = app.repository.messages.value.firstOrNull { it.id == id } ?: return@launch
                 val secs = vm.durationMs / 1000
+                val settings = app.repository.settings.state.value
+                val aiInsight = if (settings.aiAutoAnalyze) {
+                    runCatching { AiEngine.analyzeVoicemail(context, app.repository, vm, settings) }.getOrNull()
+                } else null
                 val open = PendingIntent.getActivity(
                     context, id.hashCode(),
                     Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_ID, id)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
+                val body = aiInsight?.summary?.takeIf { it.isNotBlank() }
+                    ?: "Left you a message · %d:%02d".format(secs / 60, secs % 60)
+                val title = if (aiInsight?.priority == "URGENT") "⚠ ${vm.displayName}" else vm.displayName
                 val n = NotificationCompat.Builder(context, AfterbeepApp.CH_MESSAGES)
                     .setSmallIcon(R.drawable.ic_stat_beep)
                     .setColor(0xFFFF8A4C.toInt())
-                    .setContentTitle(vm.displayName)
-                    .setContentText("Left you a message · %d:%02d".format(secs / 60, secs % 60))
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true)
@@ -67,9 +80,9 @@ class EngineEventsReceiver : BroadcastReceiver() {
             .setSmallIcon(R.drawable.ic_stat_beep)
             .setColor(0xFFFF5470.toInt())
             .setContentTitle("Blocked a connection attempt")
-            .setContentText("Something asked for debugging access to your phone. Afterbeep rejected it.")
+            .setContentText("Something asked for debugging access to your phone. Unique's Voicemail rejected it.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                "Something (a device on this network, or a computer on a USB cable) asked for debugging access to your phone. Afterbeep rejected it automatically — nothing was allowed. To add a computer of your own, pair it with Wireless debugging → Pair device with pairing code. Key $fp"))
+                "Something (a device on this network, or a computer on a USB cable) asked for debugging access to your phone. Unique's Voicemail rejected it automatically — nothing was allowed. To add a computer of your own, pair it with Wireless debugging → Pair device with pairing code. Key $fp"))
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)

@@ -41,6 +41,8 @@ data class EngineStatus(
     val pid: Int = 0,
     val version: Int = 0,
     val heartbeatAgeMs: Long = Long.MAX_VALUE,
+    val number: String = "",
+    val stateSince: Long = 0L,
 )
 
 sealed interface PairingState {
@@ -103,7 +105,7 @@ class EngineController(private val app: AfterbeepApp) {
                 // Only alert after ~6 s of consistently "not running", never on a single blip.
                 if (wasRunning && downFor == 3) checkUnexpectedStop()
                 if (s.running) wasRunning = true else if (downFor >= 3) wasRunning = false
-                delay(2000)
+                delay(if (s.state in setOf("ringing", "answering", "greeting", "recording")) 750L else 1800L)
             }
         }
     }
@@ -115,10 +117,10 @@ class EngineController(private val app: AfterbeepApp) {
         if (st.heartbeatAgeMs < 15_000) return // heartbeat still recent: a hiccup, not a stop
         if (!usbDebugOn) notifyPaused(
             "Voicemail stopped",
-            "USB debugging is off, so leaving Wi-Fi stopped Afterbeep. Turn USB debugging on, then tap to restart.",
+            "USB debugging is off, so leaving Wi-Fi stopped Unique's Voicemail. Turn USB debugging on, then tap to restart.",
         ) else notifyPaused(
             "Voicemail stopped",
-            "Afterbeep's engine stopped, so calls ring normally. Tap, then turn on Wireless debugging (on Wi-Fi) to resume.",
+            "Unique's Voicemail engine stopped, so calls ring normally. Tap, then turn on Wireless debugging (on Wi-Fi) to resume.",
         )
     }
 
@@ -157,7 +159,15 @@ class EngineController(private val app: AfterbeepApp) {
                 val o = JSONObject(File(repo.dataDir, "status.json").readText())
                 val age = System.currentTimeMillis() - o.optLong("heartbeat")
                 val running = o.optBoolean("running") && age < 10_000
-                EngineStatus(running, if (running) o.optString("state", "idle") else "off", o.optInt("pid"), o.optInt("version"), age)
+                EngineStatus(
+                    running = running,
+                    state = if (running) o.optString("state", "idle") else "off",
+                    pid = o.optInt("pid"),
+                    version = o.optInt("version"),
+                    heartbeatAgeMs = age,
+                    number = if (running) o.optString("number", "") else "",
+                    stateSince = if (running) o.optLong("stateSince", 0L) else 0L,
+                )
             }
             r.getOrNull()?.let {
                 lastGoodStatus = it
@@ -224,7 +234,7 @@ class EngineController(private val app: AfterbeepApp) {
             .addRemoteInput(input).build()
         val n = NotificationCompat.Builder(app, AfterbeepApp.CH_SETUP)
             .setSmallIcon(R.drawable.ic_stat_beep)
-            .setContentTitle("Pair Afterbeep")
+            .setContentTitle("Pair Unique's Voicemail")
             .setContentText("Type the code shown in the Wireless debugging dialog")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -247,7 +257,7 @@ class EngineController(private val app: AfterbeepApp) {
                 stopDiscovery()
                 repo.settings.update { it.copy(paired = true) }
                 _pairing.value = PairingState.Paired
-                nm.notify(NOTIF_PAIR, simpleNotif("Paired ✓", "Afterbeep can now start its engine."))
+                nm.notify(NOTIF_PAIR, simpleNotif("Paired ✓", "Unique's Voicemail can now start its engine."))
                 startEngine()
             } else {
                 _pairing.value = PairingState.Failed("Pairing failed — check the code and try again")
@@ -300,8 +310,8 @@ class EngineController(private val app: AfterbeepApp) {
                 // linger so setsid has detached the engine before that happens.
                 shell(
                     adb,
-                    "CLASSPATH=$apk setsid nohup app_process /system/bin --nice-name=afterbeep-engine " +
-                        "dev.afterbeep.engine.Engine $dir ${BuildConfig.VERSION_CODE} >/dev/null 2>&1 </dev/null & sleep 2; pidof afterbeep-engine"
+                    "CLASSPATH=$apk setsid nohup app_process /system/bin --nice-name=unique-voicemail-engine " +
+                        "dev.afterbeep.engine.Engine $dir ${BuildConfig.VERSION_CODE} ${BuildConfig.APPLICATION_ID} >/dev/null 2>&1 </dev/null & sleep 2; pidof unique-voicemail-engine"
                 )
                 if (!hasSecureSettings) {
                     // One-time: lets us flip Wireless debugging on at boot to restart the engine automatically.
@@ -486,8 +496,8 @@ class EngineController(private val app: AfterbeepApp) {
     fun diagnose(): String? = when {
         !repo.settings.state.value.paired -> "Not paired yet. Tap “Pair with Wireless debugging” below first."
         usbPortOpen() -> null // USB-only route available: no Wi-Fi needed
-        !onWifi -> "Connect to Wi-Fi first. Wireless debugging only works on Wi-Fi (any network is fine). Afterbeep starts by itself once it's on."
-        !wifiDebugOn -> "Turn on Wireless debugging. Afterbeep starts by itself the moment it's on."
+        !onWifi -> "Connect to Wi-Fi first. Wireless debugging only works on Wi-Fi (any network is fine). Unique's Voicemail starts by itself once it's on."
+        !wifiDebugOn -> "Turn on Wireless debugging. Unique's Voicemail starts by itself the moment it's on."
         else -> null
     }
 
@@ -579,13 +589,13 @@ class EngineController(private val app: AfterbeepApp) {
     private fun notifyStarted() {
         val nm = app.getSystemService(NotificationManager::class.java)
         nm.cancel(NOTIF_PAUSED)
-        nm.notify(NOTIF_PAIR, simpleNotif("Afterbeep is answering calls", "You can turn Wireless debugging off now."))
+        nm.notify(NOTIF_PAIR, simpleNotif("Unique's Voicemail is answering calls", "You can turn Wireless debugging off now."))
     }
 
     /** After a reboot the engine is gone; tell the user voicemail is paused and make restarting one tap. */
     fun notifyPaused(
         title: String = "Voicemail is paused",
-        text: String = "Your phone restarted, so calls ring normally for now. On any Wi-Fi, tap the Wireless debugging tile in your pull-down (or tap here) — Afterbeep resumes by itself, then you can switch it off.",
+        text: String = "Your phone restarted, so calls ring normally for now. On any Wi-Fi, tap the Wireless debugging tile in your pull-down (or tap here) — Unique's Voicemail resumes by itself, then you can switch it off.",
     ) {
         if (!repo.settings.state.value.paired || readStatus().running) return
         val open = PendingIntent.getActivity(
@@ -630,7 +640,7 @@ class EngineController(private val app: AfterbeepApp) {
             .build()
 
     companion object {
-        const val TAG = "Afterbeep"
+        const val TAG = "UniqueVoicemail"
         const val NOTIF_PAIR = 10
         const val NOTIF_PAUSED = 11
         const val LEGACY_PORT = 5555

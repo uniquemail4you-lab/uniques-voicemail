@@ -47,7 +47,8 @@ import java.util.Set;
  */
 public final class Engine {
     static final String PKG_SHELL = "com.android.shell";
-    static final String APP_PKG = "dev.afterbeep";
+    static final String DEFAULT_APP_PKG = "dev.afterbeep";
+    static String appPkg = DEFAULT_APP_PKG;
     static final Binder MODE_TOKEN = new Binder();
 
     static final String[] RX_MUTE_ON = {
@@ -58,6 +59,8 @@ public final class Engine {
     static File dataDir, inboxDir, logFile;
     static Object telecom, audio;
     static volatile String state = "idle";
+    static volatile String activeNumber = "";
+    static volatile long stateSince = 0L;
     /** Held (never read) so no other engine can start while this one lives. */
     static Object engineSlot;
     static int version;
@@ -66,6 +69,7 @@ public final class Engine {
         if (Looper.getMainLooper() == null) Looper.prepareMainLooper();
         dataDir = new File(args[0]);
         version = args.length > 1 ? Integer.parseInt(args[1]) : 0;
+        appPkg = args.length > 2 ? args[2] : DEFAULT_APP_PKG;
         inboxDir = new File(dataDir, "inbox");
         inboxDir.mkdirs();
         logFile = new File(dataDir, "engine.log");
@@ -79,7 +83,7 @@ public final class Engine {
         boolean announced = false;
         while (slot == null) {
             try {
-                slot = new android.net.LocalServerSocket("dev.afterbeep.engine");
+                slot = new android.net.LocalServerSocket(appPkg + ".engine");
             } catch (java.io.IOException busy) {
                 if (!announced) { log("another engine is running -> asking it to hand over"); announced = true; }
                 try { new File(dataDir, "engine.stop").createNewFile(); } catch (Throwable ignored) {}
@@ -125,11 +129,11 @@ public final class Engine {
         if (!cfg.optBoolean("enabled", true)) { log("disabled -> let it ring"); return; }
         if (isSkipped(cfg, number)) { log("number on ring-through list -> let it ring"); return; }
 
-        state = "ringing";
+        setState("ringing", number);
         long waitMs = Math.max(1, cfg.optInt("ringSeconds", 15)) * 1000L;
         long until = System.currentTimeMillis() + waitMs;
         while (System.currentTimeMillis() < until) {
-            if (!Boolean.TRUE.equals(call(telecom, "isRinging"))) { log("picked up / declined / caller hung up"); state = "idle"; return; }
+            if (!Boolean.TRUE.equals(call(telecom, "isRinging"))) { log("picked up / declined / caller hung up"); setState("idle", ""); return; }
             Thread.sleep(200);
         }
         takeMessage(cfg, number);
@@ -145,7 +149,7 @@ public final class Engine {
         long startedAt = System.currentTimeMillis();
         double[] result = {0, 0}; // seconds, peak dBFS
 
-        state = "answering";
+        setState("answering", number);
         call(telecom, "acceptRingingCall");
         for (int i = 0; i < 40 && !modeIs(2); i++) Thread.sleep(100);
         log("answered, mode=" + call(audio, "getMode"));
@@ -162,18 +166,18 @@ public final class Engine {
             log("private: micMuted=" + call(audio, "isMicrophoneMuted") + " mode=" + call(audio, "getMode")
                     + " voiceMuted=" + call(audio, "isStreamMute", 0));
 
-            state = "greeting";
+            setState("greeting", number);
             File greeting = new File(dataDir, "greeting.wav");
             if (greeting.exists()) playGreeting(greeting);
             else log("no greeting.wav -> skipping greeting");
             beep();
 
-            state = "recording";
+            setState("recording", number);
             result = record(part, maxSecs);
         } finally {
             if (Boolean.TRUE.equals(call(telecom, "isInCall"))) { call(telecom, "endCall"); log("endCall"); }
             restoreAudio(origVol, silence ? 1 : 0);
-            state = "idle";
+            setState("idle", "");
         }
 
         if (result[0] < 1.0) { log("message too short (" + result[0] + "s) -> discarded"); part.delete(); return; }
@@ -344,10 +348,10 @@ public final class Engine {
 
     static void notifyApp(String id) {
         try {
-            Runtime.getRuntime().exec(new String[]{"am", "broadcast", "-a", "dev.afterbeep.NEW_MESSAGE",
+            Runtime.getRuntime().exec(new String[]{"am", "broadcast", "-a", appPkg + ".NEW_MESSAGE",
                     // FLAG_RECEIVER_FOREGROUND | FLAG_INCLUDE_STOPPED_PACKAGES: deliver promptly even if the app was swiped away
                     "-f", "0x10000020",
-                    "-n", APP_PKG + "/.engine.EngineEventsReceiver", "--es", "id", id}).waitFor();
+                    "-n", appPkg + "/dev.afterbeep.engine.EngineEventsReceiver", "--es", "id", id}).waitFor();
         } catch (Throwable t) { log("notifyApp failed " + t); }
     }
 
@@ -436,8 +440,8 @@ public final class Engine {
                     }
                     log("guard: BLOCKED debugging request " + fp + " (denied=" + denied + ", locked=" + locked + ")");
                     try {
-                        Runtime.getRuntime().exec(new String[]{"am", "broadcast", "-a", "dev.afterbeep.ADB_BLOCKED",
-                                "-f", "0x10000020", "-n", APP_PKG + "/.engine.EngineEventsReceiver", "--es", "fp", fp}).waitFor();
+                        Runtime.getRuntime().exec(new String[]{"am", "broadcast", "-a", appPkg + ".ADB_BLOCKED",
+                                "-f", "0x10000020", "-n", appPkg + "/dev.afterbeep.engine.EngineEventsReceiver", "--es", "fp", fp}).waitFor();
                     } catch (Throwable ignored) {}
                 }
             } catch (Throwable t) {
@@ -521,6 +525,13 @@ public final class Engine {
         }
     }
 
+    static void setState(String newState, String number) {
+        state = newState;
+        activeNumber = number == null ? "" : number;
+        stateSince = System.currentTimeMillis();
+        writeStatus(true);
+    }
+
     static void writeStatus(boolean running) {
         try {
             JSONObject s = new JSONObject();
@@ -529,6 +540,8 @@ public final class Engine {
             s.put("version", version);
             s.put("heartbeat", System.currentTimeMillis());
             s.put("state", state);
+            s.put("number", activeNumber);
+            s.put("stateSince", stateSince);
             writeAtomic(new File(dataDir, "status.json"), s.toString());
         } catch (Throwable ignored) {}
     }

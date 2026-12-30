@@ -16,11 +16,11 @@ android {
     compileSdkMinor = 2
 
     defaultConfig {
-        applicationId = "dev.afterbeep"
+        applicationId = "com.unique.voicemail"
         minSdk = 33          // call-interception APIs + CALL_SCREENING mode
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.0.0"
+        versionCode = 22
+        versionName = "1.1.0"
         // Every phone it targets (Android 13+, OnePlus 13s / Nord CE 2 Lite) is 64-bit ARM.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
