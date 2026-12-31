@@ -27,32 +27,22 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.afterbeep.AfterbeepApp
 import dev.afterbeep.R
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sin
 
 /**
  * Translucent Frosted-Glass J.A.R.V.I.S. Dynamic Island.
  *
- * - Only appears during active calls (ringing, answering, screening, greeting, recording) or previews.
+ * - Only appears during active voicemail calls (ringing, answering, greeting, recording) or previews.
  *   Nothing stays permanently on screen while idle.
  * - Positioned cleanly BELOW the status bar (`y = statusBarInset + 8dp`),
  *   purely centered (`Gravity.TOP or Gravity.CENTER_HORIZONTAL`, `x = 0`), sleek compact width.
- * - Supports full iOS-style Live Call Screening inside the expanded capsule:
- *   live caller transcript + Pick Up / Voicemail / Decline + Quick Speak replies.
  */
 object DynamicIslandController {
     private val main = Handler(Looper.getMainLooper())
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var wm: WindowManager? = null
-
-    // Active Call Dynamic Island views
     private var root: FrameLayout? = null
     private var pill: LinearLayout? = null
     private var waveView: JarvisWaveView? = null
@@ -60,11 +50,7 @@ object DynamicIslandController {
     private var titleView: TextView? = null
     private var subtitleView: TextView? = null
     private var timerView: TextView? = null
-    private var transcriptBox: TextView? = null
     private var expandedArea: LinearLayout? = null
-    private var screenButtonsRow: LinearLayout? = null
-    private var quickRepliesRow: LinearLayout? = null
-    private var normalButtonsRow: LinearLayout? = null
 
     private var expanded = false
     private var activeSince = 0L
@@ -72,7 +58,6 @@ object DynamicIslandController {
     private var currentCaller = ""
     private var previewRunning = false
     private var lastShownWasCall = false
-    private var isScreeningUi = false
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -98,19 +83,19 @@ object DynamicIslandController {
     ) {
         if (previewRunning) return
         main.post {
-            val activeCall = enabled && state in setOf("ringing", "answering", "screening", "greeting", "recording")
+            val activeCall = enabled && state in setOf("ringing", "answering", "greeting", "recording")
             if (activeCall) {
                 main.removeCallbacks(dismissRunnable)
                 if (!canDrawOverlay(ctx)) return@post
                 lastShownWasCall = true
                 if (currentState != state || activeSince == 0L) {
-                    if (state in setOf("screening", "recording") || currentState == "idle" || currentState == "off") {
+                    if (state == "recording" || currentState == "idle" || currentState == "off") {
                         activeSince = if (stateSince > 0L) stateSince else System.currentTimeMillis()
                     }
                     currentState = state
                 }
                 currentCaller = callerLabel.ifBlank { "Incoming call" }
-                showOrUpdate(ctx, currentState, currentCaller, autoExpandScreen = (state == "screening"))
+                showOrUpdate(ctx, currentState, currentCaller)
             } else {
                 if (lastShownWasCall && root != null) {
                     lastShownWasCall = false
@@ -123,41 +108,30 @@ object DynamicIslandController {
         }
     }
 
-    fun updateLiveTranscript(text: String) {
-        main.post {
-            val box = transcriptBox ?: return@post
-            if (text.isNotBlank()) {
-                box.visibility = View.VISIBLE
-                box.text = "“$text”"
-            }
-        }
-    }
-
     /** Compact frosted-glass Dynamic Island preview (purely centered right below status bar). */
     fun preview(ctx: Context) {
         if (!canDrawOverlay(ctx)) return
         main.post {
             main.removeCallbacks(dismissRunnable)
             previewRunning = true
-            isScreeningUi = false
             expanded = false
             activeSince = System.currentTimeMillis()
             currentState = "ringing"
             currentCaller = "Priya Sharma"
-            showOrUpdate(ctx, "ringing", "Priya Sharma", autoExpandScreen = false)
+            showOrUpdate(ctx, "ringing", "Priya Sharma")
             applyExpandedLayout(animated = false)
 
             main.postDelayed({
                 if (!previewRunning) return@postDelayed
                 currentState = "greeting"
-                showOrUpdate(ctx, "greeting", "Priya Sharma", autoExpandScreen = false)
+                showOrUpdate(ctx, "greeting", "Priya Sharma")
             }, 2200L)
 
             main.postDelayed({
                 if (!previewRunning) return@postDelayed
                 currentState = "recording"
                 activeSince = System.currentTimeMillis()
-                showOrUpdate(ctx, "recording", "Priya Sharma", autoExpandScreen = false)
+                showOrUpdate(ctx, "recording", "Priya Sharma")
             }, 4400L)
 
             main.postDelayed({
@@ -168,50 +142,15 @@ object DynamicIslandController {
         }
     }
 
-    /** Interactive iPhone-style Call Screening simulation with live-typing transcript & Pick Up / Voicemail / Decline. */
-    fun previewCallScreen(ctx: Context) {
-        if (!canDrawOverlay(ctx)) return
-        main.post {
-            main.removeCallbacks(dismissRunnable)
-            previewRunning = true
-            isScreeningUi = true
-            activeSince = System.currentTimeMillis()
-            currentState = "screening"
-            currentCaller = "Unknown · +91 98765"
-            expanded = true
-            showOrUpdate(ctx, "screening", currentCaller, autoExpandScreen = true)
-            updateLiveTranscript("Connecting audio stream…")
-
-            val steps = listOf(
-                1000L to "Hi, this is Rohan from",
-                2200L to "Hi, this is Rohan from the courier office…",
-                3600L to "Hi, this is Rohan from the courier office. Your parcel is at the gate, please confirm.",
-            )
-            steps.forEach { (delayMs, line) ->
-                main.postDelayed({
-                    if (previewRunning && currentState == "screening") updateLiveTranscript(line)
-                }, delayMs)
-            }
-            main.postDelayed({
-                if (!previewRunning) return@postDelayed
-                previewRunning = false
-                showSavedAndDismiss()
-            }, 10500L)
-        }
-    }
-
     fun hideAll() {
         previewRunning = false
         lastShownWasCall = false
         main.post { hideIslandInternal() }
     }
 
-    // ------------------------------------------------------------------ Active Dynamic Island (Centered, Compact, Glass!)
-
     private fun compactPillWidth(ctx: Context): Int {
         val d = ctx.resources.displayMetrics.density
         val sw = ctx.resources.displayMetrics.widthPixels
-        // Sleek smaller centered capsule (~60% of screen width, capped cleanly at 252dp)
         return (sw * 0.60f).toInt().coerceIn((196 * d).toInt(), (252 * d).toInt())
     }
 
@@ -245,7 +184,6 @@ object DynamicIslandController {
             }
         }
 
-        // Top compact row (centered, slim, sleek!)
         val topRow = LinearLayout(appCtx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -296,86 +234,13 @@ object DynamicIslandController {
 
         card.addView(topRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        // Expandable area: transcript + iOS Call Screening controls / Inbox actions
         val exp = LinearLayout(appCtx).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             setPadding(0, dp(8), 0, dp(2))
         }
-
-        val tBox = TextView(appCtx).apply {
-            setTextColor(Color.parseColor("#EAFBFF"))
-            textSize = 11.5f
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
-                setColor(Color.parseColor("#6604121D"))
-                setStroke(dp(1), Color.parseColor("#3300E5FF"))
-            }
-            maxLines = 3
-            ellipsize = TextUtils.TruncateAt.END
-            visibility = View.GONE
-        }
-        transcriptBox = tBox
-        exp.addView(tBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(8)
-        })
-
-        // iOS-style Live Call Screening buttons
-        val sRow = LinearLayout(appCtx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
-        }
-        sRow.addView(
-            glassBtn(appCtx, "Accept", "#2600F5A0", "#00F5A0") { sendScreenAction(appCtx, "pickup") },
-            LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(6) },
-        )
-        sRow.addView(
-            glassBtn(appCtx, "Voicemail", "#2600E5FF", "#7CEBFF") { sendScreenAction(appCtx, "voicemail") },
-            LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(6) },
-        )
-        sRow.addView(
-            glassBtn(appCtx, "Decline", "#26FF4567", "#FF6B85") { sendScreenAction(appCtx, "decline") },
-            LinearLayout.LayoutParams(0, dp(32), 1f),
-        )
-        screenButtonsRow = sRow
-        exp.addView(sRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(6)
-        })
-
-        // Quick spoken reply chips during Call Screening
-        val qRow = LinearLayout(appCtx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
-        }
-        listOf(
-            "Hold on" to "Please hold for one moment, Unique is checking.",
-            "Who's calling?" to "Could you please repeat your name and why you're calling?",
-            "Call later" to "Unique is busy right now. Please leave a message or call back later.",
-        ).forEachIndexed { idx, (label, spoken) ->
-            qRow.addView(
-                glassBtn(appCtx, label, "#1AFFFFFF", "#8AB4C6", 9.5f) {
-                    if (previewRunning) {
-                        updateLiveTranscript("J.A.R.V.I.S. spoke: “$spoken”")
-                    } else {
-                        speakQuickReply(appCtx, spoken)
-                    }
-                },
-                LinearLayout.LayoutParams(0, dp(26), 1f).apply { if (idx < 2) marginEnd = dp(5) },
-            )
-        }
-        quickRepliesRow = qRow
-        exp.addView(qRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        // Standard voicemail pill buttons
-        val nRow = LinearLayout(appCtx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        nRow.addView(
+        exp.addView(
             glassBtn(appCtx, "Open Inbox", "#3300E5FF", "#EAFBFF") {
                 val open = Intent(appCtx, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -385,20 +250,16 @@ object DynamicIslandController {
             },
             LinearLayout.LayoutParams(0, dp(31), 1f).apply { marginEnd = dp(6) },
         )
-        nRow.addView(
+        exp.addView(
             glassBtn(appCtx, "Dismiss", "#1AFFFFFF", "#8AB4C6") { hideAll() },
             LinearLayout.LayoutParams(dp(84), dp(31)),
         )
-        normalButtonsRow = nRow
-        exp.addView(nRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
         expandedArea = exp
         card.addView(exp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val startW = if (expanded) expandedPillWidth(appCtx) else compactPillWidth(appCtx)
         container.addView(card, FrameLayout.LayoutParams(startW, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
 
-        // Purely centered horizontally, anchored cleanly BELOW the status bar (zero overlap!)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -433,49 +294,11 @@ object DynamicIslandController {
         }
     }
 
-    private fun sendScreenAction(ctx: Context, cmd: String) {
-        if (previewRunning) {
-            previewRunning = false
-            val msg = when (cmd) {
-                "pickup" -> "Call accepted ✓"
-                "voicemail" -> "Sent to voicemail"
-                else -> "Call declined"
-            }
-            currentCaller = msg
-            showOrUpdate(ctx, "saved", msg, autoExpandScreen = false)
-            main.removeCallbacks(dismissRunnable)
-            main.postDelayed(dismissRunnable, 1800L)
-            return
-        }
-        AfterbeepApp.instance.repository.sendScreenCommand(cmd)
-        if (cmd == "pickup") {
-            showOrUpdate(ctx, "saved", "Call connected ✓", autoExpandScreen = false)
-            main.removeCallbacks(dismissRunnable)
-            main.postDelayed(dismissRunnable, 1800L)
-        }
-    }
-
-    private fun speakQuickReply(ctx: Context, text: String) {
-        updateLiveTranscript("Speaking: “$text”")
-        ioScope.launch {
-            val app = AfterbeepApp.instance
-            val s = app.repository.settings.state.value
-            val mgr = dev.afterbeep.audio.GreetingManager(app) { app.repository.screenReplyFile }
-            val ok = mgr.synthesize(text, s.ttsLanguage, s.ttsRate, s.ttsPitch)
-            if (ok) app.repository.sendScreenCommand("reply")
-        }
-    }
-
-    private fun showOrUpdate(ctx: Context, state: String, caller: String, autoExpandScreen: Boolean) {
-        if (autoExpandScreen) {
-            isScreeningUi = true
-            expanded = true
-        }
+    private fun showOrUpdate(ctx: Context, state: String, caller: String) {
         ensureCreated(ctx)
         val (badge, accentHex) = when (state) {
             "ringing" -> "INCOMING · HUD" to "#00E5FF"
             "answering" -> "CONNECTING…" to "#7CEBFF"
-            "screening" -> "SCREENING LIVE" to "#00E5FF"
             "greeting" -> "GREETING" to "#38B6FF"
             "recording" -> "REC ●" to "#FF4567"
             "saved" -> "SAVED ✓" to "#00F5A0"
@@ -485,22 +308,13 @@ object DynamicIslandController {
         titleView?.text = caller
         subtitleView?.text = badge
         subtitleView?.setTextColor(accent)
-        waveView?.setAccent(accent, state in setOf("screening", "recording", "greeting"))
+        waveView?.setAccent(accent, state in setOf("recording", "greeting"))
         pill?.background = glassBackground(accent, ctx.resources.displayMetrics.density)
-
-        val screeningNow = state == "screening" || (isScreeningUi && state != "saved")
-        screenButtonsRow?.visibility = if (screeningNow) View.VISIBLE else View.GONE
-        quickRepliesRow?.visibility = if (screeningNow) View.VISIBLE else View.GONE
-        normalButtonsRow?.visibility = if (screeningNow) View.GONE else View.VISIBLE
-        if (!screeningNow && state != "saved") transcriptBox?.visibility = View.GONE
-
-        if (autoExpandScreen) applyExpandedLayout(animated = true)
     }
 
     private fun showSavedAndDismiss() {
         val ctx = root?.context ?: return
-        isScreeningUi = false
-        showOrUpdate(ctx, "saved", currentCaller.ifBlank { "Saved" }, autoExpandScreen = false)
+        showOrUpdate(ctx, "saved", currentCaller.ifBlank { "Saved" })
         waveView?.setActive(false)
         main.removeCallbacks(dismissRunnable)
         main.postDelayed(dismissRunnable, 2200L)
@@ -537,7 +351,6 @@ object DynamicIslandController {
         root = null
         pill = null
         expanded = false
-        isScreeningUi = false
         activeSince = 0L
         view.animate()
             .alpha(0f).scaleX(0.65f).scaleY(0.65f).translationY(-20f)

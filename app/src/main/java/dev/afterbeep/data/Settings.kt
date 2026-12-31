@@ -32,19 +32,10 @@ data class AppSettings(
     val geminiApiKey: String = "",
     val geminiModel: String = "gemini-2.5-flash",
     val dynamicIslandEnabled: Boolean = true,
-    /** "screen" = iOS-style Live Call Screening, "voicemail" = classic auto-voicemail. */
-    val callMode: String = "screen",
-    /** When true in screen mode, saved contacts ring normally and only unknown numbers are screened. */
-    val screenUnknownOnly: Boolean = false,
-    val screenPromptText: String = DEFAULT_SCREEN_PROMPT,
-    val screenListenSeconds: Int = 18,
-    val screenAutoVoicemail: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_GREETING =
             "Hi, you've reached Unique. I can't take your call right now, so please leave a message after the beep and I'll get back to you soon."
-        const val DEFAULT_SCREEN_PROMPT =
-            "Hello, this is Unique's J.A.R.V.I.S. assistant. Please state your name and the reason for your call, and I'll check if Unique is available."
     }
 }
 
@@ -78,11 +69,6 @@ class SettingsStore(ctx: Context) {
         geminiApiKey = prefs.getString("geminiApiKey", "") ?: "",
         geminiModel = prefs.getString("geminiModel", "gemini-2.5-flash") ?: "gemini-2.5-flash",
         dynamicIslandEnabled = prefs.getBoolean("dynamicIslandEnabled", true),
-        callMode = prefs.getString("callMode", "screen") ?: "screen",
-        screenUnknownOnly = prefs.getBoolean("screenUnknownOnly", false),
-        screenPromptText = prefs.getString("screenPromptText", AppSettings.DEFAULT_SCREEN_PROMPT) ?: AppSettings.DEFAULT_SCREEN_PROMPT,
-        screenListenSeconds = prefs.getInt("screenListenSeconds", 18),
-        screenAutoVoicemail = prefs.getBoolean("screenAutoVoicemail", true),
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -112,11 +98,6 @@ class SettingsStore(ctx: Context) {
             .putString("geminiApiKey", s.geminiApiKey)
             .putString("geminiModel", s.geminiModel)
             .putBoolean("dynamicIslandEnabled", s.dynamicIslandEnabled)
-            .putString("callMode", s.callMode)
-            .putBoolean("screenUnknownOnly", s.screenUnknownOnly)
-            .putString("screenPromptText", s.screenPromptText)
-            .putInt("screenListenSeconds", s.screenListenSeconds)
-            .putBoolean("screenAutoVoicemail", s.screenAutoVoicemail)
             .apply()
         _state.value = s
     }

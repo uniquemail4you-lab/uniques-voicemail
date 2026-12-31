@@ -19,11 +19,10 @@
 
 ---
 
-## What's New in Unique's Voicemail (v1.2.1 — J.A.R.V.I.S. Glass Edition)
+## What's New in Unique's Voicemail (v1.2.2 — J.A.R.V.I.S. Glass Edition)
 
 - 🧊 **Transparent Glass J.A.R.V.I.S. HUD:** Deep void-obsidian backdrop with ambient cyan Arc Reactor glow, frosted translucent glass cards with specular hairline borders, monospace HUD telemetry, rotating reticle rings, and a **custom Jarvis Arc Reactor profile image & adaptive launcher icon**.
-- 📞 **iOS-Style Live Call Screening:** Answer unknown (or all) calls silently, play a custom J.A.R.V.I.S. screening prompt, view **real-time live caller transcripts** right inside the expanded Dynamic Island, and tap **Accept**, **Voicemail**, **Decline**, or quick **Speak-to-Caller** replies (*Hold on*, *Who's calling?*, *Call later*). Includes a **Simulate Screen** button in System settings.
-- 🏝️ **Centered Compact Glass Dynamic Island:** Sits **purely centered below the status bar** in a sleek frosted-glass capsule **only during active calls & previews** — nothing stays permanently on screen when idle, and the old **`VM on`** status-bar text chip is permanently removed.
+- 🏝️ **Centered Compact Glass Dynamic Island:** Sits **purely centered below the status bar** in a sleek frosted-glass capsule **only during active voicemail calls & previews** — nothing stays permanently on screen when idle, and the old **`VM on`** status-bar text chip is permanently removed.
 - 📤 **Upload Greeting Audio:** Import any MP3, M4A, AAC, WAV, OGG, or FLAC audio file — automatically converted on-device to crisp 48 kHz mono PCM call audio (up to 60 s) with loudness normalization.
 - 🎙️ **Upgraded Voice Recorder + Library:** Live reactive equalizer bars while recording, noise suppression, studio loudness boost, **Save to Greeting Library** (switch between *Default*, *In a Meeting*, *Travel*, etc. with one tap), Share, and Clear.
 - ✨ **AI Script Writer & Voice Studio:** One-tap tone chips (*Professional*, *Friendly*, *Hinglish*, *In a Meeting*, *Fun*, *Away / Travel*), custom context notes, language/accent picker (*Auto*, *English (IN)*, *English (US)*, *Hindi*), and speed/pitch sliders.
@@ -105,7 +104,7 @@ So Afterbeep is two pieces:
 
 ## Install
 
-1. Download the latest **`UniquesVoicemail-v1.2.1.apk`** from [Releases](https://github.com/uniquemail4you-lab/uniques-voicemail/releases/latest) and open it (allow installs from your browser/files app).
+1. Download the latest **`UniquesVoicemail-v1.2.2.apk`** from [Releases](https://github.com/uniquemail4you-lab/uniques-voicemail/releases/latest) and open it (allow installs from your browser/files app).
 2. Turn on **Developer options**: *Settings → About device → Version →* tap **Build number** 7 times.
 3. Open Unique's Voicemail and follow the four setup steps:
 

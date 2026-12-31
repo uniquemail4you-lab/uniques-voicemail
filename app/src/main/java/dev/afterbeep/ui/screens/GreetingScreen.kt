@@ -91,7 +91,6 @@ fun GreetingScreen(vm: MainViewModel) {
     val aiScriptBusy by vm.aiScriptBusy.collectAsStateWithLifecycle()
 
     var text by rememberSaveable(settings.greetingText) { mutableStateOf(settings.greetingText) }
-    var screenPrompt by rememberSaveable(settings.screenPromptText) { mutableStateOf(settings.screenPromptText) }
     var selectedTone by rememberSaveable { mutableStateOf(GreetingTone.Hinglish) }
     var customNote by rememberSaveable { mutableStateOf("") }
     var showSaveDialog by remember { mutableStateOf(false) }
@@ -336,40 +335,6 @@ fun GreetingScreen(vm: MainViewModel) {
                     else Icon(Icons.Rounded.AutoAwesome, null, tint = Ab.Ink, modifier = Modifier.size(18.dp))
                 },
             ) { vm.generateGreeting(text) }
-        }
-
-        // ---- iOS Call Screening voice prompt
-        Card {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Call Screening Prompt", Modifier.padding(start = 0.dp, bottom = 0.dp).weight(1f))
-                Text(
-                    if (settings.callMode == "screen") "ARMED" else "STANDBY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (settings.callMode == "screen") Ab.Mint else Ab.Muted,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "What J.A.R.V.I.S. asks callers before you decide to Accept, send to Voicemail, or Decline (iOS Call Screen style).",
-                style = MaterialTheme.typography.bodySmall, color = Ab.Muted,
-            )
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = screenPrompt,
-                onValueChange = { screenPrompt = it },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                textStyle = MaterialTheme.typography.bodyMedium,
-                shape = RoundedCornerShape(16.dp),
-                colors = fieldColors(),
-            )
-            Spacer(Modifier.height(10.dp))
-            BeepButton(
-                text = "Generate screening voice",
-                modifier = Modifier.fillMaxWidth(),
-                enabled = screenPrompt.isNotBlank(),
-                leading = { Icon(Icons.Rounded.AutoAwesome, null, tint = Ab.Ink, modifier = Modifier.size(17.dp)) },
-            ) { vm.generateScreenPrompt(screenPrompt) }
         }
 
         // ---- saved greetings library

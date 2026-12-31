@@ -40,7 +40,6 @@ class VoicemailTile : TileService() {
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "Voicemail"
         tile.subtitle = when {
-            on && st.state == "screening" -> "Screening"
             on && st.state in setOf("answering", "greeting", "recording") -> "Recording"
             on && st.state == "ringing" -> "Incoming"
             on -> "Online"

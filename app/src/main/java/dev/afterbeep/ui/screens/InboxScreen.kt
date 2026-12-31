@@ -145,7 +145,7 @@ fun InboxScreen(vm: MainViewModel, openId: String?, consumedOpen: () -> Unit, on
                     color = if (unread > 0) Ab.Cyan else Ab.Mint,
                 )
                 Text(
-                    if (s.callMode == "screen") "MODE · SCREEN" else "MODE · VOICEMAIL",
+                    "MODE · VOICEMAIL",
                     style = MaterialTheme.typography.labelSmall,
                     color = Ab.Ice.copy(alpha = 0.85f),
                 )
@@ -230,8 +230,6 @@ private fun EngineIndicator(status: EngineStatus, onClick: () -> Unit) {
     val (label, color) = when {
         !status.running -> "OFFLINE" to Ab.Red
         status.state == "ringing" -> "INCOMING" to Ab.Amber
-        status.state == "screening" -> "SCREENING" to Ab.Cyan
-        status.state == "picked_up" -> "LIVE CALL" to Ab.Mint
         status.state in setOf("answering", "greeting", "recording") -> "RECORDING" to Ab.Coral
         else -> "ONLINE" to Ab.Mint
     }

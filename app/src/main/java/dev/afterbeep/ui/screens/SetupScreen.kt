@@ -89,7 +89,7 @@ fun SetupScreen(vm: MainViewModel, onFinish: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Wordmark(size = 24)
             Spacer(Modifier.height(6.dp))
-            Text("Autonomous call screening & voicemail.", style = MaterialTheme.typography.bodyLarge, color = Ab.Muted)
+            Text("Voicemail that lives on your phone.", style = MaterialTheme.typography.bodyLarge, color = Ab.Muted)
         }
         Spacer(Modifier.height(26.dp))
 

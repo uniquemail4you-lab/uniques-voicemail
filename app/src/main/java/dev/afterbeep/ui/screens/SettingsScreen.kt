@@ -119,7 +119,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text("Engine Core", style = MaterialTheme.typography.titleLarge, color = Ab.Text)
                     Text(
-                        if (status.running) "Active · pid ${status.pid} · ${if (s.callMode == "screen") "Screening" else "Voicemail"}"
+                        if (status.running) "Active · pid ${status.pid} · Voicemail"
                         else "Offline — calls ring normally",
                         style = MaterialTheme.typography.bodySmall, color = Ab.Muted,
                     )
@@ -176,56 +176,12 @@ fun SettingsScreen(vm: MainViewModel) {
             )
         }
 
-        // ---- iOS-style Call Screening
-        SectionLabel("iOS-Style Call Screening")
-        Card(padding = 12.dp) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf("screen" to "Live Call Screen", "voicemail" to "Classic Voicemail").forEach { (id, label) ->
-                    val sel = s.callMode == id
-                    Box(
-                        Modifier.weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (sel) Ab.Cyan.copy(alpha = 0.22f) else Ab.Surface2)
-                            .border(1.dp, if (sel) Ab.Cyan else Ab.OutlineSoft, RoundedCornerShape(14.dp))
-                            .clickable { vm.updateSettings { it.copy(callMode = id) } }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) Ab.Ice else Ab.Muted, maxLines = 1)
-                    }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            ToggleRow(
-                "Screen unknown callers only",
-                "Saved contacts ring normally; unknown numbers are screened live by J.A.R.V.I.S.",
-                s.screenUnknownOnly,
-            ) { v ->
-                if (v && ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    contactsPerm.launch(Manifest.permission.READ_CONTACTS)
-                } else vm.updateSettings { it.copy(screenUnknownOnly = v) }
-            }
-            Divider()
-            SliderRow("Screening listen time", "${s.screenListenSeconds} s", s.screenListenSeconds.toFloat(), 10f..40f) { v ->
-                vm.updateSettings { it.copy(screenListenSeconds = v.toInt()) }
-            }
-            Divider()
-            ToggleRow(
-                "Auto-route to voicemail",
-                "If you don't tap Accept or Decline in time, play greeting & record a message",
-                s.screenAutoVoicemail,
-            ) { v -> vm.updateSettings { it.copy(screenAutoVoicemail = v) } }
-        }
-
-        // ---- Dynamic Island & Glass Status Orb
+        // ---- Dynamic Island
         SectionLabel("Jarvis Glass Dynamic Island")
         Card(padding = 12.dp) {
             ToggleRow(
                 "Dynamic Island call pill",
-                "Compact frosted-glass capsule centered cleanly below the status bar during live calls & screening.",
+                "Compact frosted-glass capsule centered cleanly below the status bar during live voicemail calls.",
                 s.dynamicIslandEnabled,
             ) { v -> vm.updateSettings { it.copy(dynamicIslandEnabled = v) } }
             Spacer(Modifier.height(8.dp))
@@ -248,17 +204,13 @@ fun SettingsScreen(vm: MainViewModel) {
                     StatusPill(label = "Needed", color = Ab.Amber, pulsing = false)
                 }
             } else {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    BeepButton("Preview Island", Modifier.weight(1f)) { vm.previewDynamicIsland() }
-                    GhostButton("Simulate Screen", Modifier.weight(1f), color = Ab.Cyan) { vm.previewCallScreen() }
+                BeepButton("Preview Island", Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                    vm.previewDynamicIsland()
                 }
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "Positioned cleanly below the status bar and dead-center horizontally. Tap the pill to expand Accept / Voicemail / Decline.",
+                "Positioned cleanly below the status bar and dead-center horizontally. Tap the pill to expand quick actions.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Ab.Faint,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
