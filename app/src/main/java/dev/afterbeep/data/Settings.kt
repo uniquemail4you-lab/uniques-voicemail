@@ -32,6 +32,14 @@ data class AppSettings(
     val geminiApiKey: String = "",
     val geminiModel: String = "gemini-2.5-flash",
     val dynamicIslandEnabled: Boolean = true,
+    /** Speaks caller name and asks "Receive or Voicemail?" when a call rings. */
+    val jarvisAnnounceCaller: Boolean = true,
+    /** Optional hands-free mic listener after J.A.R.V.I.S. asks (say Receive / Voicemail / Decline). */
+    val jarvisVoiceCommands: Boolean = false,
+    /** J.A.R.V.I.S. personally talks into the call (intro + polite goodbye) when going to voicemail. */
+    val jarvisTalksOnVoicemail: Boolean = true,
+    /** "hinglish", "en", or "hi" for J.A.R.V.I.S. voice announcements and voicemail speech. */
+    val jarvisLanguage: String = "hinglish",
 ) {
     companion object {
         const val DEFAULT_GREETING =
@@ -69,6 +77,10 @@ class SettingsStore(ctx: Context) {
         geminiApiKey = prefs.getString("geminiApiKey", "") ?: "",
         geminiModel = prefs.getString("geminiModel", "gemini-2.5-flash") ?: "gemini-2.5-flash",
         dynamicIslandEnabled = prefs.getBoolean("dynamicIslandEnabled", true),
+        jarvisAnnounceCaller = prefs.getBoolean("jarvisAnnounceCaller", true),
+        jarvisVoiceCommands = prefs.getBoolean("jarvisVoiceCommands", false),
+        jarvisTalksOnVoicemail = prefs.getBoolean("jarvisTalksOnVoicemail", true),
+        jarvisLanguage = prefs.getString("jarvisLanguage", "hinglish") ?: "hinglish",
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -98,6 +110,10 @@ class SettingsStore(ctx: Context) {
             .putString("geminiApiKey", s.geminiApiKey)
             .putString("geminiModel", s.geminiModel)
             .putBoolean("dynamicIslandEnabled", s.dynamicIslandEnabled)
+            .putBoolean("jarvisAnnounceCaller", s.jarvisAnnounceCaller)
+            .putBoolean("jarvisVoiceCommands", s.jarvisVoiceCommands)
+            .putBoolean("jarvisTalksOnVoicemail", s.jarvisTalksOnVoicemail)
+            .putString("jarvisLanguage", s.jarvisLanguage)
             .apply()
         _state.value = s
     }

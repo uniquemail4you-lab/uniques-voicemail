@@ -329,7 +329,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _toast.value = "Showing Jarvis Glass Dynamic Island"
     }
 
-    override fun onCleared() { player.release() }
+    fun previewJarvisCallPrompt() {
+        val s = settings.value
+        if (s.jarvisAnnounceCaller) {
+            dev.afterbeep.ai.JarvisAssistant.announceIncomingCall(app, "Priya Sharma", s)
+        }
+        if (DynamicIslandController.canDrawOverlay(app)) {
+            DynamicIslandController.previewIncomingPrompt(app, "Priya Sharma")
+            _toast.value = "J.A.R.V.I.S. asking: Receive or Voicemail?"
+        } else {
+            _toast.value = "Speaking demo — enable overlay to see buttons"
+        }
+    }
+
+    fun refreshJarvisVoice() {
+        viewModelScope.launch {
+            val ok = dev.afterbeep.ai.JarvisAssistant.synthesizeJarvisVoiceFiles(app, repo, settings.value, force = true)
+            _toast.value = if (ok) "J.A.R.V.I.S. voice updated" else "Couldn't generate J.A.R.V.I.S. voice"
+        }
+    }
+
+    override fun onCleared() {
+        dev.afterbeep.ai.JarvisAssistant.stopAll()
+        player.release()
+    }
 }
 
 data class GreetingInfo(

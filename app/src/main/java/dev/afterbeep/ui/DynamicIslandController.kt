@@ -27,17 +27,21 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.afterbeep.AfterbeepApp
 import dev.afterbeep.R
+import dev.afterbeep.ai.JarvisAssistant
 import kotlin.math.abs
 import kotlin.math.sin
 
 /**
  * Translucent Frosted-Glass J.A.R.V.I.S. Dynamic Island.
  *
- * - Only appears during active voicemail calls (ringing, answering, greeting, recording) or previews.
+ * - Only appears during active calls (ringing, answering, greeting, recording) or previews.
  *   Nothing stays permanently on screen while idle.
  * - Positioned cleanly BELOW the status bar (`y = statusBarInset + 8dp`),
  *   purely centered (`Gravity.TOP or Gravity.CENTER_HORIZONTAL`, `x = 0`), sleek compact width.
+ * - On incoming `ringing` calls, smoothly expands with instant tap buttons:
+ *   **Receive** | **Voicemail** | **Decline**.
  */
 object DynamicIslandController {
     private val main = Handler(Looper.getMainLooper())
@@ -51,6 +55,8 @@ object DynamicIslandController {
     private var subtitleView: TextView? = null
     private var timerView: TextView? = null
     private var expandedArea: LinearLayout? = null
+    private var ringButtonsRow: LinearLayout? = null
+    private var normalButtonsRow: LinearLayout? = null
 
     private var expanded = false
     private var activeSince = 0L
@@ -58,6 +64,7 @@ object DynamicIslandController {
     private var currentCaller = ""
     private var previewRunning = false
     private var lastShownWasCall = false
+    private var voiceListening = false
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -89,14 +96,15 @@ object DynamicIslandController {
                 if (!canDrawOverlay(ctx)) return@post
                 lastShownWasCall = true
                 if (currentState != state || activeSince == 0L) {
-                    if (state == "recording" || currentState == "idle" || currentState == "off") {
+                    if (state in setOf("ringing", "recording") || currentState == "idle" || currentState == "off") {
                         activeSince = if (stateSince > 0L) stateSince else System.currentTimeMillis()
                     }
                     currentState = state
                 }
                 currentCaller = callerLabel.ifBlank { "Incoming call" }
-                showOrUpdate(ctx, currentState, currentCaller)
+                showOrUpdate(ctx, currentState, currentCaller, autoExpandRing = (state == "ringing"))
             } else {
+                voiceListening = false
                 if (lastShownWasCall && root != null) {
                     lastShownWasCall = false
                     currentState = "saved"
@@ -108,6 +116,17 @@ object DynamicIslandController {
         }
     }
 
+    fun setVoiceListening(listening: Boolean) {
+        main.post {
+            voiceListening = listening
+            if (currentState == "ringing") {
+                val sub = if (listening) "SAY: RECEIVE / VM" else "INCOMING · ASK"
+                subtitleView?.text = sub
+                subtitleView?.setTextColor(Color.parseColor(if (listening) "#00F5A0" else "#00E5FF"))
+            }
+        }
+    }
+
     /** Compact frosted-glass Dynamic Island preview (purely centered right below status bar). */
     fun preview(ctx: Context) {
         if (!canDrawOverlay(ctx)) return
@@ -115,23 +134,24 @@ object DynamicIslandController {
             main.removeCallbacks(dismissRunnable)
             previewRunning = true
             expanded = false
+            voiceListening = false
             activeSince = System.currentTimeMillis()
             currentState = "ringing"
             currentCaller = "Priya Sharma"
-            showOrUpdate(ctx, "ringing", "Priya Sharma")
+            showOrUpdate(ctx, "ringing", "Priya Sharma", autoExpandRing = false)
             applyExpandedLayout(animated = false)
 
             main.postDelayed({
                 if (!previewRunning) return@postDelayed
                 currentState = "greeting"
-                showOrUpdate(ctx, "greeting", "Priya Sharma")
+                showOrUpdate(ctx, "greeting", "Priya Sharma", autoExpandRing = false)
             }, 2200L)
 
             main.postDelayed({
                 if (!previewRunning) return@postDelayed
                 currentState = "recording"
                 activeSince = System.currentTimeMillis()
-                showOrUpdate(ctx, "recording", "Priya Sharma")
+                showOrUpdate(ctx, "recording", "Priya Sharma", autoExpandRing = false)
             }, 4400L)
 
             main.postDelayed({
@@ -142,9 +162,32 @@ object DynamicIslandController {
         }
     }
 
+    /** Interactive preview of J.A.R.V.I.S. asking "Receive or Voicemail?" with live Receive / Voicemail / Decline buttons. */
+    fun previewIncomingPrompt(ctx: Context, caller: String = "Priya Sharma") {
+        if (!canDrawOverlay(ctx)) return
+        main.post {
+            main.removeCallbacks(dismissRunnable)
+            previewRunning = true
+            expanded = true
+            voiceListening = false
+            activeSince = System.currentTimeMillis()
+            currentState = "ringing"
+            currentCaller = caller
+            showOrUpdate(ctx, "ringing", caller, autoExpandRing = true)
+
+            main.postDelayed({
+                if (!previewRunning || currentState != "ringing") return@postDelayed
+                previewRunning = false
+                showOrUpdate(ctx, "greeting", "J.A.R.V.I.S. answering…", autoExpandRing = false)
+                main.postDelayed({ showSavedAndDismiss() }, 2200L)
+            }, 9500L)
+        }
+    }
+
     fun hideAll() {
         previewRunning = false
         lastShownWasCall = false
+        voiceListening = false
         main.post { hideIslandInternal() }
     }
 
@@ -157,7 +200,7 @@ object DynamicIslandController {
     private fun expandedPillWidth(ctx: Context): Int {
         val d = ctx.resources.displayMetrics.density
         val sw = ctx.resources.displayMetrics.widthPixels
-        return (sw - (28 * d).toInt()).coerceAtMost((352 * d).toInt())
+        return (sw - (28 * d).toInt()).coerceAtMost((356 * d).toInt())
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -235,12 +278,38 @@ object DynamicIslandController {
         card.addView(topRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val exp = LinearLayout(appCtx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             visibility = View.GONE
             setPadding(0, dp(8), 0, dp(2))
         }
-        exp.addView(
+
+        // Instant tap controls while ringing: Receive | Voicemail | Decline
+        val rRow = LinearLayout(appCtx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+        }
+        rRow.addView(
+            glassBtn(appCtx, "Receive", "#2800F5A0", "#00F5A0") { sendAction(appCtx, "answer") },
+            LinearLayout.LayoutParams(0, dp(33), 1f).apply { marginEnd = dp(6) },
+        )
+        rRow.addView(
+            glassBtn(appCtx, "Voicemail", "#2E00E5FF", "#7CEBFF") { sendAction(appCtx, "voicemail") },
+            LinearLayout.LayoutParams(0, dp(33), 1.1f).apply { marginEnd = dp(6) },
+        )
+        rRow.addView(
+            glassBtn(appCtx, "Decline", "#28FF4567", "#FF6B85") { sendAction(appCtx, "decline") },
+            LinearLayout.LayoutParams(0, dp(33), 0.9f),
+        )
+        ringButtonsRow = rRow
+        exp.addView(rRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // Standard voicemail controls
+        val nRow = LinearLayout(appCtx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        nRow.addView(
             glassBtn(appCtx, "Open Inbox", "#3300E5FF", "#EAFBFF") {
                 val open = Intent(appCtx, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -250,10 +319,13 @@ object DynamicIslandController {
             },
             LinearLayout.LayoutParams(0, dp(31), 1f).apply { marginEnd = dp(6) },
         )
-        exp.addView(
+        nRow.addView(
             glassBtn(appCtx, "Dismiss", "#1AFFFFFF", "#8AB4C6") { hideAll() },
             LinearLayout.LayoutParams(dp(84), dp(31)),
         )
+        normalButtonsRow = nRow
+        exp.addView(nRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
         expandedArea = exp
         card.addView(exp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
@@ -294,27 +366,60 @@ object DynamicIslandController {
         }
     }
 
-    private fun showOrUpdate(ctx: Context, state: String, caller: String) {
+    private fun sendAction(ctx: Context, cmd: String) {
+        JarvisAssistant.stopAll()
+        if (previewRunning) {
+            previewRunning = false
+            val msg = when (cmd) {
+                "answer" -> "Call received ✓"
+                "voicemail" -> "Sent to J.A.R.V.I.S. VM"
+                else -> "Call declined"
+            }
+            currentCaller = msg
+            showOrUpdate(ctx, "saved", msg, autoExpandRing = false)
+            main.removeCallbacks(dismissRunnable)
+            main.postDelayed(dismissRunnable, 1900L)
+            return
+        }
+        AfterbeepApp.instance.repository.sendCallCommand(cmd)
+        val feedback = when (cmd) {
+            "answer" -> "Connecting call…"
+            "voicemail" -> "Routing to J.A.R.V.I.S.…"
+            else -> "Ending call…"
+        }
+        currentState = "saved"
+        showOrUpdate(ctx, "saved", feedback, autoExpandRing = false)
+        main.removeCallbacks(dismissRunnable)
+        main.postDelayed(dismissRunnable, 1800L)
+    }
+
+    private fun showOrUpdate(ctx: Context, state: String, caller: String, autoExpandRing: Boolean) {
+        if (autoExpandRing) expanded = true
         ensureCreated(ctx)
         val (badge, accentHex) = when (state) {
-            "ringing" -> "INCOMING · HUD" to "#00E5FF"
+            "ringing" -> (if (voiceListening) "SAY: RECEIVE / VM" else "INCOMING · ASK") to (if (voiceListening) "#00F5A0" else "#00E5FF")
             "answering" -> "CONNECTING…" to "#7CEBFF"
-            "greeting" -> "GREETING" to "#38B6FF"
+            "greeting" -> "J.A.R.V.I.S. SPEAKING" to "#38B6FF"
             "recording" -> "REC ●" to "#FF4567"
-            "saved" -> "SAVED ✓" to "#00F5A0"
+            "saved" -> "DONE ✓" to "#00F5A0"
             else -> "J.A.R.V.I.S." to "#00E5FF"
         }
         val accent = Color.parseColor(accentHex)
         titleView?.text = caller
         subtitleView?.text = badge
         subtitleView?.setTextColor(accent)
-        waveView?.setAccent(accent, state in setOf("recording", "greeting"))
+        waveView?.setAccent(accent, state in setOf("ringing", "recording", "greeting"))
         pill?.background = glassBackground(accent, ctx.resources.displayMetrics.density)
+
+        val isRing = state == "ringing"
+        ringButtonsRow?.visibility = if (isRing) View.VISIBLE else View.GONE
+        normalButtonsRow?.visibility = if (isRing) View.GONE else View.VISIBLE
+        if (autoExpandRing) applyExpandedLayout(animated = true)
     }
 
     private fun showSavedAndDismiss() {
         val ctx = root?.context ?: return
-        showOrUpdate(ctx, "saved", currentCaller.ifBlank { "Saved" })
+        showOrUpdate(ctx, "saved", currentCaller.ifBlank { "Saved" }, autoExpandRing = false)
         waveView?.setActive(false)
         main.removeCallbacks(dismissRunnable)
         main.postDelayed(dismissRunnable, 2200L)
@@ -351,6 +456,7 @@ object DynamicIslandController {
         root = null
         pill = null
         expanded = false
+        voiceListening = false
         activeSince = 0L
         view.animate()
             .alpha(0f).scaleX(0.65f).scaleY(0.65f).translationY(-20f)

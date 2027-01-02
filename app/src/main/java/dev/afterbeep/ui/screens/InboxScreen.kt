@@ -230,6 +230,7 @@ private fun EngineIndicator(status: EngineStatus, onClick: () -> Unit) {
     val (label, color) = when {
         !status.running -> "OFFLINE" to Ab.Red
         status.state == "ringing" -> "INCOMING" to Ab.Amber
+        status.state == "answered" -> "LIVE CALL" to Ab.Mint
         status.state in setOf("answering", "greeting", "recording") -> "RECORDING" to Ab.Coral
         else -> "ONLINE" to Ab.Mint
     }

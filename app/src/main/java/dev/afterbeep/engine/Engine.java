@@ -129,13 +129,46 @@ public final class Engine {
         if (!cfg.optBoolean("enabled", true)) { log("disabled -> let it ring"); return; }
         if (isSkipped(cfg, number)) { log("number on ring-through list -> let it ring"); return; }
 
+        File cmdFile = new File(dataDir, "call.cmd");
+        cmdFile.delete();
         setState("ringing", number);
         long waitMs = Math.max(1, cfg.optInt("ringSeconds", 15)) * 1000L;
         long until = System.currentTimeMillis() + waitMs;
         while (System.currentTimeMillis() < until) {
-            if (!Boolean.TRUE.equals(call(telecom, "isRinging"))) { log("picked up / declined / caller hung up"); setState("idle", ""); return; }
-            Thread.sleep(200);
+            if (cmdFile.exists()) {
+                String cmd = new String(readAll(cmdFile), "UTF-8").trim();
+                cmdFile.delete();
+                log("call cmd=" + cmd);
+                if ("answer".equals(cmd)) {
+                    log("user tapped/said Receive -> accepting call");
+                    call(telecom, "acceptRingingCall");
+                    setState("answered", number);
+                    for (int i = 0; i < 30 && !Boolean.TRUE.equals(call(telecom, "isInCall")); i++) Thread.sleep(150);
+                    while (Boolean.TRUE.equals(call(telecom, "isInCall"))) Thread.sleep(500);
+                    setState("idle", "");
+                    return;
+                }
+                if ("decline".equals(cmd)) {
+                    log("user tapped/said Decline -> ending call");
+                    call(telecom, "endCall");
+                    setState("idle", "");
+                    return;
+                }
+                if ("voicemail".equals(cmd)) {
+                    log("user tapped/said Voicemail -> routing immediately");
+                    takeMessage(cfg, number);
+                    return;
+                }
+            }
+            if (!Boolean.TRUE.equals(call(telecom, "isRinging"))) {
+                log("picked up / declined / caller hung up");
+                cmdFile.delete();
+                setState("idle", "");
+                return;
+            }
+            Thread.sleep(180);
         }
+        cmdFile.delete();
         takeMessage(cfg, number);
     }
 
@@ -158,6 +191,7 @@ public final class Engine {
         File part = new File(inboxDir, id + ".part");
         int maxSecs = Math.max(10, cfg.optInt("maxSeconds", 120));
         boolean silence = cfg.optBoolean("silenceLocal", true);
+        boolean jarvisTalks = cfg.optBoolean("jarvisTalksOnVoicemail", true);
         Object origVol = null;
         long startedAt = System.currentTimeMillis();
         double[] result = {0, 0}; // seconds, peak dBFS
@@ -180,13 +214,27 @@ public final class Engine {
                     + " voiceMuted=" + call(audio, "isStreamMute", 0));
 
             setState("greeting", number);
+            File jarvisIntro = new File(dataDir, "jarvis_intro.wav");
             File greeting = new File(dataDir, "greeting.wav");
-            if (greeting.exists()) playGreeting(greeting);
-            else log("no greeting.wav -> skipping greeting");
+            if (jarvisTalks && jarvisIntro.exists()) {
+                log("playing J.A.R.V.I.S. intro");
+                playGreeting(jarvisIntro);
+            } else if (greeting.exists()) {
+                playGreeting(greeting);
+            } else {
+                log("no greeting.wav -> skipping greeting");
+            }
             beep();
 
             setState("recording", number);
             result = record(part, maxSecs);
+
+            // Polite J.A.R.V.I.S. closing line if caller stayed on the line and left a real message
+            File jarvisOutro = new File(dataDir, "jarvis_outro.wav");
+            if (jarvisTalks && result[0] >= 1.0 && jarvisOutro.exists() && Boolean.TRUE.equals(call(telecom, "isInCall"))) {
+                log("playing J.A.R.V.I.S. outro");
+                playGreeting(jarvisOutro);
+            }
         } finally {
             if (Boolean.TRUE.equals(call(telecom, "isInCall"))) { call(telecom, "endCall"); log("endCall"); }
             restoreAudio(origVol, silence ? 1 : 0);
@@ -197,7 +245,7 @@ public final class Engine {
         finishWav(part, 16000);
         if (!part.renameTo(wav)) log("rename failed");
 
-        saveMessageMeta(id, number, startedAt, result, wav.getName(), "voicemail");
+        saveMessageMeta(id, number, startedAt, result, wav.getName(), jarvisTalks ? "jarvis" : "voicemail");
         notifyApp(id);
     }
 

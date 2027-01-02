@@ -176,6 +176,70 @@ fun SettingsScreen(vm: MainViewModel) {
             )
         }
 
+        // ---- J.A.R.V.I.S. Call Assistant
+        SectionLabel("J.A.R.V.I.S. Call Assistant")
+        Card(padding = 12.dp) {
+            val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) vm.updateSettings { it.copy(jarvisVoiceCommands = true) }
+            }
+            ToggleRow(
+                "Announce caller name",
+                "J.A.R.V.I.S. speaks who is calling & asks “Receive or Voicemail?”",
+                s.jarvisAnnounceCaller,
+            ) { v -> vm.updateSettings { it.copy(jarvisAnnounceCaller = v) } }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("hinglish" to "Hinglish", "en" to "English", "hi" to "Hindi").forEach { (id, label) ->
+                    val sel = s.jarvisLanguage == id
+                    Box(
+                        Modifier.weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (sel) Ab.Cyan.copy(alpha = 0.22f) else Ab.Surface2)
+                            .border(1.dp, if (sel) Ab.Cyan else Ab.OutlineSoft, RoundedCornerShape(14.dp))
+                            .clickable {
+                                vm.updateSettings { it.copy(jarvisLanguage = id) }
+                                vm.refreshJarvisVoice()
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, color = if (sel) Ab.Ice else Ab.Muted)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Divider()
+            ToggleRow(
+                "Hands-free voice command",
+                "After asking, say “Receive”, “Voicemail”, or “Decline” (uses mic briefly)",
+                s.jarvisVoiceCommands,
+            ) { v ->
+                if (v && ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    micPerm.launch(Manifest.permission.RECORD_AUDIO)
+                } else vm.updateSettings { it.copy(jarvisVoiceCommands = v) }
+            }
+            Divider()
+            ToggleRow(
+                "J.A.R.V.I.S. talks on voicemail",
+                "Speaks a personalized intro & polite goodbye when you tap Voicemail or miss the call",
+                s.jarvisTalksOnVoicemail,
+            ) { v ->
+                vm.updateSettings { it.copy(jarvisTalksOnVoicemail = v) }
+                if (v) vm.refreshJarvisVoice()
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BeepButton("Preview Prompt", Modifier.weight(1f)) { vm.previewJarvisCallPrompt() }
+                GhostButton("Refresh Voice", Modifier.weight(1f), color = Ab.Cyan) { vm.refreshJarvisVoice() }
+            }
+        }
+
         // ---- Dynamic Island
         SectionLabel("Jarvis Glass Dynamic Island")
         Card(padding = 12.dp) {

@@ -19,8 +19,8 @@ android {
         applicationId = "com.unique.voicemail"
         minSdk = 33          // call-interception APIs + CALL_SCREENING mode
         targetSdk = 36
-        versionCode = 25
-        versionName = "1.2.2"
+        versionCode = 26
+        versionName = "1.3.0"
         // Every phone it targets (Android 13+, OnePlus 13s / Nord CE 2 Lite) is 64-bit ARM.
         ndk { abiFilters += listOf("arm64-v8a") }
     }

@@ -50,6 +50,9 @@ class VoicemailRepository(private val ctx: Context) {
     val inboxDir: File = File(dataDir, "inbox").also { it.mkdirs() }
     val greetingsDir: File = File(dataDir, "greetings").also { it.mkdirs() }
     val greetingFile: File get() = File(dataDir, "greeting.wav")
+    val jarvisIntroFile: File get() = File(dataDir, "jarvis_intro.wav")
+    val jarvisOutroFile: File get() = File(dataDir, "jarvis_outro.wav")
+    val callCmdFile: File get() = File(dataDir, "call.cmd")
     val settings = SettingsStore(ctx)
 
     private val statePrefs = ctx.getSharedPreferences("vm_state", Context.MODE_PRIVATE)
@@ -199,6 +202,15 @@ class VoicemailRepository(private val ctx: Context) {
                 "${ContactsContract.CommonDataKinds.Phone.STARRED}=1", null, null
             )?.use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }.orEmpty()
         }.getOrDefault(emptyList())
+    }
+
+    /** Sends an instant incoming-call command ("answer", "voicemail", "decline") to the Engine. */
+    fun sendCallCommand(cmd: String) {
+        runCatching {
+            val tmp = File(dataDir, "call.cmd.tmp")
+            tmp.writeText(cmd)
+            if (!tmp.renameTo(callCmdFile)) { tmp.copyTo(callCmdFile, overwrite = true); tmp.delete() }
+        }
     }
 
     fun forgetWaveform(file: File) { waveCache.remove(file.path) }
